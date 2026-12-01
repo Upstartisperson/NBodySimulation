@@ -1,0 +1,7 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="NBodySimulation.vcxproj" Id="a8aa46de-4b15-446e-a4e4-9c292f0573dd" />
+</Solution>
