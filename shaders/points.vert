@@ -38,9 +38,13 @@
 // }
 
 #version 430 core
+#extension GL_ARB_gpu_shader_int64 : require
 layout (location = 0) in vec2 position;
 
 void main() {
 	gl_Position = vec4(position, 0.0, 1.0);
 	gl_PointSize = 10.0;
+	uint64_t a;// = uint64_t(1u);
+	// uint64_t b = 1;
+	// uint64_t c = a + b;
 }

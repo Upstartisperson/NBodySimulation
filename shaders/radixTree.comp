@@ -37,8 +37,8 @@ void main() {
 }
 
 // Calculates the prefix length between two indices
-int prefix(int i, int j) {
-    if (uint(j) >= uint(numMc)) return -1;
+int getDelta(uint i, uint j) {
+    if (j >= numMc) return -1; // since j < 0 wraps to near max val will return -1 if  j ~∈ [0, n−1]
 
     uvec2 halves = unpackUint2x32(mcs[i].code ^ mcs[j].code);
     int highMSB = findMSB(halves.y);
