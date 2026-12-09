@@ -4,8 +4,10 @@
 #include <string>
 #include <vector>
 #include <iostream>
-#include "gl_core_3_3.h"
+#include "gl_core_4_3.h"
 #include <glm/glm.hpp>
+#define GLFW_INCLUDE_NONE
+#include <GLFW/glfw3.h>
 
 
 struct Particle {   // Particle structure Size 32byte  
@@ -43,18 +45,51 @@ struct Mcode {      //Acts as a unique identifier for each particle, also serves
 static_assert(sizeof(Mcode) == 16); // Sanity check
 
 // Data to maintain
-UINT32 lCounts[];	// Left counts for each internal node, used to find the number of leaves in each internal node
-UINT32 nOffset[];   // Node offset for each internal node, used to find the index of each octnode in the final octree
-UINT32 pcount;		// final sorted particle count, used to find the number of active particles in the simulation, useful length of pbuffO (after assined)
-UINT32 rootOffset;	// Length of edge connecting root Inode Lchild edge to root Octnode
+extern UINT32 lCounts[];	// Left counts for each internal node, used to find the number of leaves in each internal node
+extern UINT32 nOffset[];   // Node offset for each internal node, used to find the index of each octnode in the final octree
+extern UINT32 pcount;		// final sorted particle count, used to find the number of active particles in the simulation, useful length of pbuffO (after assined)
+extern UINT32 rootOffset;	// Length of edge connecting root Inode Lchild edge to root Octnode
 
 // Additional Buffers to maintain
 
 //Need buffers for m*x_i, m*y_i, m*z_i, m,  δe (⌊δ_LeftChild / 3⌋ − ⌊δ / 3⌋ + ⌊δ_RightChild / 3⌋ − ⌊δ / 3⌋) to compute parallel prefix sum
 //Octnode::UINT32 cMask;		// 4 bytes for child mask (8bits used),  // prolly slower but should test
 
-std::string loadShaderSource(const std::string& filePath);
-GLuint compileShader(GLenum type, const std::string& filename);
-GLuint linkProgram(std::vector<GLuint>& shaders);
+struct StorageBuffers {
+	GLuint particleNumber = 0;	// Buffer to store the number of active particles in the simulation, useful length of pbuffO (after assined)
+	GLuint particleBuffers[2] = {};
+	GLuint aabbBuffer = 0;
+	GLuint mortonBuffer[2] = {};
+	GLuint inodeBuffer = 0;
+	GLuint octnodeBuffer = 0;
+	GLuint scanBuffer = 0;
+	GLuint momentBuffer = 0;
+
+	//Scratch Buffers for AABB
+	GLuint aabbPartial = 0;
+
+	//Scratch Buffers for Morton Sorting
+	GLuint radixHist = 0;
+	GLuint radixTileOffsets = 0;
+	GLuint radixTotals = 0;
+	GLuint radixBases = 0;
+
+	//
+	//GLuint accelerationBuffer = 0;
+	//GLuint colorBuffer = 0;
+	//
+	//GLuint lCountsBuffer = 0;
+};
+
+//std::string loadShaderSource(const std::string& filePath);
+GLuint compileShaderFile(GLenum type, const std::string& filename);
+GLuint linkShaderProgram(std::vector<GLuint>& shaders);
+
+void createBuffer(GLuint& buffer, GLsizeiptr size, const void* data = nullptr);
+void bindMainBuffers(const StorageBuffers& buffers, GLuint particleInput, GLuint mortonInput);
+
+void errorCallback(int error, const char* description);
+void keyCallback(GLFWwindow* window, int key, int scancode, int action, int mods);
+void framebufferSizeCallback(GLFWwindow* window, int width, int height);
 
 

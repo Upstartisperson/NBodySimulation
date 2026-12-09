@@ -1,0 +1,63 @@
+#version 430 core
+layout(local_size_x = 256) in;
+
+#define USE_PARTICLE_NUMBER
+#define USE_AABB_PARTIAL;
+#define USE_PARTICLE_INPUT;
+
+#include "./Common/common.glsl";
+#include "./Common/buffers.glsl";
+
+
+shared vec4 sMin[256];
+shared vec4 sMax[256];
+
+void main()
+{
+    uint lid = gl_LocalInvocationID.x;
+    uint gid = gl_GlobalInvocationID.x;
+
+    // Initialize to identity values for min/max reductions.
+    vec3 pMin = vec3( uintBitsToFloat(0x7f800000u) );
+    vec3 pMax = vec3( uintBitsToFloat(0xff800000u) );
+
+    if (gid < pnum) {	
+        Particle p = pbuffI[gid];
+		vec3 pos = p.mPos.xyz;
+		float m = p.mPos.w;
+
+        // Negative mass indicates an inactive particle.
+        if (m >= 0.0 && !any(isnan(pos)) && !any(isinf(pos))) {
+            pMin = pos;
+            pMax = pos;
+        }
+    }
+
+    sMin[lid] = vec4(pMin, 0.0);
+    sMax[lid] = vec4(pMax, 0.0);
+
+    barrier();
+
+    // Parallel reduction within this workgroup.
+    for (uint stride = 128; stride > 0; stride >>= 1) {
+        if (lid < stride) {
+            sMin[lid].xyz = min(
+                sMin[lid].xyz,
+                sMin[lid + stride].xyz
+            );
+
+            sMax[lid].xyz = max(
+                sMax[lid].xyz,
+                sMax[lid + stride].xyz
+            );
+        }
+        barrier();
+    }
+
+    // One invocation writes the result for this workgroup.
+    if (lid == 0) {
+        uint group = gl_WorkGroupID.x;
+        pbounds[group * 2]     = sMin[0];
+        pbounds[group * 2 + 1] = sMax[0];
+    }
+}

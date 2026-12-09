@@ -1,0 +1,75 @@
+#version 430 core
+layout(local_size_x = 256) in;
+
+#define USE_PARTICLE_NUMBER
+#define USE_AABB
+#define USE_MORTON_INPUT
+#define USE_PARTICLE_INPUT
+
+#include "./Common/common.glsl"
+#include "./Common/buffers.glsl"
+uint spread10(uint v);
+uvec2 mortonEncode63(uvec3 q);
+uvec2 calcMorton(vec3 pos);
+
+
+void main() {
+    uint gid = gl_GlobalInvocationID.x;
+    if (gid >= pnum) return;
+    mcodes[gid].code = calcMorton(pbuffI[gid].mPos.xyz);
+}
+
+uvec2 calcMorton(vec3 posS) {
+    dvec3 min = dvec3(bounds[0].xyz);
+    dvec3 max = dvec3(bounds[1].xyz);
+    dvec3 pos = dvec3(posS);
+    dvec3 size = max - min;
+
+    dvec3 normalized = clamp((pos - min) / size, 0.0, 1.0);
+    uvec3 q = uvec3(floor(normalized * ((1 << 21) - 1)));
+    return mortonEncode63(q);
+}
+
+// // Spreads 10 bits into every third bit position.
+uint spread10(uint v)
+{
+    v &= 0x3FFu;
+
+    v = (v | (v << 16)) & 0x030000FFu;
+    v = (v | (v <<  8)) & 0x0300F00Fu;
+    v = (v | (v <<  4)) & 0x030C30C3u;
+    v = (v | (v <<  2)) & 0x09249249u;
+    return v;
+}
+
+// Generates a 63-bit Morton code from three
+// 21-bit integer coordinates.
+//
+// Returns:
+// result.x = bits  0-31
+// result.y = bits 32-62
+uvec2 mortonEncode63(uvec3 q)
+{
+    // Ensure coordinates are limited to 21 bits.
+    q &= uvec3(0x1FFFFFu);
+
+    // Lower 32 bits
+    uint lo = spread10(q.x) 
+        | ((q.x & 0x400u) << 20) 
+        | (spread10(q.y) << 1) 
+        | ((q.y & 0x400u) << 21) 
+        | (spread10(q.z & 0x3FFu) << 2);
+
+    // Upper 31 bits
+    uint hi = (spread10(q.x >> 11) << 1) 
+        | (spread10(q.y >> 11) << 2) 
+        | spread10(q.z >> 10) 
+        | ((q.z & 0x00100000u) << 10);
+
+    return uvec2(lo, hi);
+}
+
+
+
+
+

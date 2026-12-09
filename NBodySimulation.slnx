@@ -4,4 +4,5 @@
     <Platform Name="x86" />
   </Configurations>
   <Project Path="NBodySimulation.vcxproj" Id="a8aa46de-4b15-446e-a4e4-9c292f0573dd" />
+  <Project Path="UnitTest1/UnitTest1.vcxproj" Id="2e492dd5-134c-9483-a1ee-c9daba804943" />
 </Solution>

@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
@@ -146,19 +146,51 @@
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="gl_core_3_3.c" />
+    <ClCompile Include="AABBTest.cpp" />
+    <ClCompile Include="gl_core_4_3.c" />
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="OctBuilder.cpp" />
+    <ClCompile Include="pipeline_tests.cpp" />
+    <ClCompile Include="ShaderMethods.cpp" />
+    <ClCompile Include="Tests.cpp" />
     <ClCompile Include="utils.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="gl_core_3_3.h" />
+    <ClInclude Include="gl_core_4_3.h" />
+    <ClInclude Include="OctBuilder.c" />
+    <ClInclude Include="pipeline_tests.h" />
+    <ClInclude Include="ShaderMethods.hpp" />
+    <ClInclude Include="shaders\Common\SSBOBindings.h" />
     <ClInclude Include="utils.h" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="shaders\aabb_1.comp" />
+    <None Include="shaders\aabb_2.comp" />
     <None Include="shaders\bb.comp" />
+    <None Include="shaders\bloom.comp" />
+    <None Include="shaders\center_mass.comp" />
+    <None Include="shaders\colors.comp" />
+    <None Include="shaders\Common\buffers.glsl" />
+    <None Include="shaders\Common\common.glsl" />
+    <None Include="shaders\gravity.comp" />
+    <None Include="shaders\int64_test.comp" />
+    <None Include="shaders\int64_test_ext.comp" />
+    <None Include="shaders\integrate.comp" />
+    <None Include="shaders\merge.comp" />
+    <None Include="shaders\moments.comp" />
+    <None Include="shaders\morton.comp" />
+    <None Include="shaders\octree.comp" />
+    <None Include="shaders\oct_offsets.comp" />
     <None Include="shaders\points.frag" />
     <None Include="shaders\points.vert" />
+    <None Include="shaders\RadixSort\RadixDigitPrefix.comp" />
+    <None Include="shaders\RadixSort\RadixHistogram.comp" />
+    <None Include="shaders\RadixSort\RadixScatter.comp" />
+    <None Include="shaders\RadixSort\RadixTilePrefix.comp" />
     <None Include="shaders\radixTree.comp" />
+    <None Include="shaders\radix_tree_build.comp" />
+    <None Include="shaders\sort.comp" />
+    <None Include="shaders\tone_map.comp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

@@ -16,31 +16,136 @@
     <Filter Include="Source Files\shaders">
       <UniqueIdentifier>{cc01e4bd-16fb-4df3-b322-0c820333deed}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source Files\shaders\Common">
+      <UniqueIdentifier>{a2977664-8a21-4104-bf67-f28ef9130bd7}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="main.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="gl_core_3_3.c">
+    <ClCompile Include="gl_core_4_3.c">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="utils.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="main.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="pipeline_tests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="AABBTest.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ShaderMethods.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Tests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="OctBuilder.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="gl_core_3_3.h">
+    <ClInclude Include="gl_core_4_3.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="pipeline_tests.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ShaderMethods.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="OctBuilder.c">
+      <Filter>Source Files</Filter>
+    </ClInclude>
+    <ClInclude Include="shaders\Common\SSBOBindings.h">
+      <Filter>Source Files\shaders\Common</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
+    <None Include="shaders\aabb_1.comp">
+      <Filter>Source Files\shaders</Filter>
+    </None>
+    <None Include="shaders\bb.comp">
+      <Filter>Source Files\shaders</Filter>
+    </None>
+    <None Include="shaders\bloom.comp">
+      <Filter>Source Files\shaders</Filter>
+    </None>
+    <None Include="shaders\center_mass.comp">
+      <Filter>Source Files\shaders</Filter>
+    </None>
+    <None Include="shaders\colors.comp">
+      <Filter>Source Files\shaders</Filter>
+    </None>
+    <None Include="shaders\gravity.comp">
+      <Filter>Source Files\shaders</Filter>
+    </None>
+    <None Include="shaders\int64_test.comp">
+      <Filter>Source Files\shaders</Filter>
+    </None>
+    <None Include="shaders\int64_test_ext.comp">
+      <Filter>Source Files\shaders</Filter>
+    </None>
+    <None Include="shaders\integrate.comp">
+      <Filter>Source Files\shaders</Filter>
+    </None>
+    <None Include="shaders\merge.comp">
+      <Filter>Source Files\shaders</Filter>
+    </None>
+    <None Include="shaders\moments.comp">
+      <Filter>Source Files\shaders</Filter>
+    </None>
+    <None Include="shaders\morton.comp">
+      <Filter>Source Files\shaders</Filter>
+    </None>
+    <None Include="shaders\oct_offsets.comp">
+      <Filter>Source Files\shaders</Filter>
+    </None>
+    <None Include="shaders\octree.comp">
+      <Filter>Source Files\shaders</Filter>
+    </None>
     <None Include="shaders\points.frag">
       <Filter>Source Files\shaders</Filter>
     </None>
     <None Include="shaders\points.vert">
+      <Filter>Source Files\shaders</Filter>
+    </None>
+    <None Include="shaders\radix_tree_build.comp">
+      <Filter>Source Files\shaders</Filter>
+    </None>
+    <None Include="shaders\radixTree.comp">
+      <Filter>Source Files\shaders</Filter>
+    </None>
+    <None Include="shaders\sort.comp">
+      <Filter>Source Files\shaders</Filter>
+    </None>
+    <None Include="shaders\tone_map.comp">
+      <Filter>Source Files\shaders</Filter>
+    </None>
+    <None Include="shaders\aabb_2.comp">
+      <Filter>Source Files\shaders</Filter>
+    </None>
+    <None Include="shaders\Common\buffers.glsl">
+      <Filter>Source Files\shaders\Common</Filter>
+    </None>
+    <None Include="shaders\Common\common.glsl">
+      <Filter>Source Files\shaders\Common</Filter>
+    </None>
+    <None Include="shaders\RadixSort\RadixDigitPrefix.comp">
+      <Filter>Source Files\shaders</Filter>
+    </None>
+    <None Include="shaders\RadixSort\RadixHistogram.comp">
+      <Filter>Source Files\shaders</Filter>
+    </None>
+    <None Include="shaders\RadixSort\RadixScatter.comp">
+      <Filter>Source Files\shaders</Filter>
+    </None>
+    <None Include="shaders\RadixSort\RadixTilePrefix.comp">
       <Filter>Source Files\shaders</Filter>
     </None>
   </ItemGroup>
