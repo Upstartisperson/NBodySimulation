@@ -1,0 +1,64 @@
+#define USE_SCAN_DATA
+#define USE_SCAN_SCRATCH
+
+#include "../Common/common.glsl"
+#include "../Common/buffers.glsl"
+
+#define WG_SIZE             256u
+#define ITEMS_PER_THREAD    4u
+#define BLOCK_SIZE          (WG_SIZE * ITEMS_PER_THREAD)
+
+uniform uint elementCount;
+
+shared SCAN_TYPE s_data[WG_SIZE];
+
+void main() {
+    uint lane  = gl_LocalInvocationID.x;
+    uint block = gl_WorkGroupID.x;
+
+    uint baseIndex = block * BLOCK_SIZE + lane * ITEMS_PER_THREAD;
+
+    // 1. Calculate local exclusive prefixes
+    SCAN_TYPE localPrefix[ITEMS_PER_THREAD];
+    SCAN_TYPE localSum = SCAN_ZERO;
+
+    for (uint i = 0u; i < ITEMS_PER_THREAD; ++i) {
+        uint index = baseIndex + i;
+
+        SCAN_TYPE value = (index < elementCount) ? scanData[index] : SCAN_ZERO;
+
+        localPrefix[i] = localSum;
+        localSum += value;
+    }
+
+    // One sum per invocation.
+    s_data[lane] = localSum;
+    barrier();
+
+    // 2. Kogge-Stone scan of thread sums
+    for (uint offset = 1u; offset < WG_SIZE; offset <<= 1u) {
+        SCAN_TYPE previous = SCAN_ZERO;
+        if (lane >= offset) previous = s_data[lane - offset];
+
+        barrier();
+        s_data[lane] = s_data[lane] + previous;
+        barrier();
+    }
+
+    // 3. Calculate global offset within block
+    SCAN_TYPE threadOffset = s_data[lane] - localSum;
+
+    // Save total sum of this block.
+    if (lane == WG_SIZE - 1u) {
+        scanScratch[block] = s_data[lane];
+    }
+
+    // 4. Write local exclusive prefixes
+    for (uint i = 0u; i < ITEMS_PER_THREAD; ++i) {
+        uint index = baseIndex + i;
+
+        if (index < elementCount) {
+            scanData[index] = threadOffset + localPrefix[i];
+        }
+    }
+}

@@ -1,0 +1,22 @@
+#version 460
+layout (local_size_x = 256) in;
+
+#define USE_BUFFER_SIZE
+#define USE_SCAN_DATA
+#define USE_PARTICLE_INPUT
+#define USE_PARTICLE_OUTPUT
+#define USE_MORTON_INPUT
+
+#include "..\Common\common.glsl";
+#include "..\Common\buffers.glsl";
+
+void main() {
+    uint gid = gl_GlobalInvocationID.x;
+    if (gid >= pnum) return;
+    scanData[gid] = 1u;
+
+    if((gid > 0) && isequal(mcodes[gid], mcodes[gid - 1])) scanData[gid] = 0u;
+
+}
+
+

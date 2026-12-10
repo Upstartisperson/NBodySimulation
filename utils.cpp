@@ -182,13 +182,12 @@ GLuint linkShaderProgram(std::vector<GLuint>& shaders) {
 }
 
 void createBuffer(GLuint& buffer, GLsizeiptr size, const void* data) {
-    glGenBuffers(1, &buffer);
-    glBindBuffer(GL_SHADER_STORAGE_BUFFER, buffer);
-    glBufferData(GL_SHADER_STORAGE_BUFFER, size, data, GL_DYNAMIC_COPY);
+    glCreateBuffers(1, &buffer);
+    glNamedBufferData(buffer, size, data, GL_DYNAMIC_COPY);
 }
 
 void bindMainBuffers(const StorageBuffers& buffers, GLuint particleInput, GLuint mortonInput) {
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_PARTICLE_NUMBER,    buffers.particleNumber);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_BUFFER_SIZE,        buffers.bufferSize);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_PARTICLE_INPUT,     buffers.particleBuffers[particleInput]);      // Bind the input particle buffer
 	glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_PARTICLE_OUTPUT,    buffers.particleBuffers[1 - particleInput]);  // Output particle buffer (for sorting)
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_AABB,               buffers.aabbBuffer);
@@ -196,7 +195,7 @@ void bindMainBuffers(const StorageBuffers& buffers, GLuint particleInput, GLuint
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_MORTON_OUTPUT,      buffers.mortonBuffer[1 - mortonInput]);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_INODE,              buffers.inodeBuffer);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_OCTNODE,            buffers.octnodeBuffer);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_SCAN_OFFSET,        buffers.scanBuffer);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_SCAN_DATA,          buffers.scanDataBuffer);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_MOMENTS,            buffers.momentBuffer);
     //glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_AABB_PARTIAL_BUFFER, buffers.aabbPartial);
     //glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_MOMENT_BUFFER, buffers.momentBuffer);

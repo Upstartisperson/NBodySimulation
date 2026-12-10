@@ -1,9 +1,9 @@
-#version 430 core
+#version 460 core
 
 #define USE_PARTICLE_INPUT
 
-#include "./Common/common.glsl"
-#include "./Common/buffers.glsl"
+#include "../Common/common.glsl"
+#include "../Common/buffers.glsl"
 
 
 flat out vec4 vertexColor;

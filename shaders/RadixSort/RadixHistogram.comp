@@ -1,8 +1,8 @@
-#version 430 core
+#version 460 core
 
 layout(local_size_x = 256) in;
 
-#define USE_PARTICLE_NUMBER
+#define USE_BUFFER_SIZE
 #define USE_MORTON_INPUT
 #define USE_MORTON_SCRATCH
 
@@ -10,18 +10,21 @@ layout(local_size_x = 256) in;
 #include "../Common/buffers.glsl"
 
 #define WG_SIZE          256u
-#define ITEMS_PER_THREAD 4u
-#define TILE_SIZE        (WG_SIZE * ITEMS_PER_THREAD)
+#define TILE_SIZE        256u
+#define CHUNK_SIZE       32u
+#define CHUNKS_PER_TILE  8u
 #define RADIX            256u
 
 uniform uint tileCount;
 uniform uint radixPass;
 
-shared uint localHist[RADIX];
+// Eight independent histograms, each with 256 digits.
+shared uint chunkHist[CHUNKS_PER_TILE * RADIX];
 
 uint getDigit(uvec2 code, uint pass)
 {
-    if (pass < 4u) return (code.x >> (pass * 8u)) & 0xFFu;
+    if (pass < 4u)
+        return (code.x >> (pass * 8u)) & 0xFFu;
 
     return (code.y >> ((pass - 4u) * 8u)) & 0xFFu;
 }
@@ -34,22 +37,39 @@ void main()
     if (tile >= tileCount)
         return;
 
-    localHist[lane] = 0u;
+    // Clear all eight local histograms.
+    for (uint i = lane; i < CHUNKS_PER_TILE * RADIX; i += WG_SIZE)
+        chunkHist[i] = 0u;
+
+    uint globalIndex = tile * TILE_SIZE + lane;
+    bool valid = globalIndex < pnum;
+
+    uint digit = 0u;
+
+    if (valid)
+        digit = getDigit(mcodes[globalIndex].code, radixPass);
+
     barrier();
 
-    for (uint item = 0u; item < ITEMS_PER_THREAD; ++item)
+    // Each logical group builds its own histogram.
+    if (valid)
     {
-        uint localIndex = lane + item * WG_SIZE;
-        uint globalIndex = tile * TILE_SIZE + localIndex;
+        uint chunk = lane / CHUNK_SIZE;
 
-        if (globalIndex < pnum)
-        {
-            uint digit = getDigit(mcodes[globalIndex].code, radixPass);
-            atomicAdd(localHist[digit], 1u);
-        }
+        atomicAdd(
+            chunkHist[chunk * RADIX + digit],
+            1u
+        );
     }
 
+    memoryBarrierShared();
     barrier();
 
-    radixHist[tile * RADIX + lane] = localHist[lane];
+    // Combine the eight histograms.
+    uint count = 0u;
+
+    for (uint chunk = 0u; chunk < CHUNKS_PER_TILE; ++chunk)
+        count += chunkHist[chunk * RADIX + lane];
+
+    radixHist[tile * RADIX + lane] = count;
 }

@@ -1,0 +1,26 @@
+#define USE_SCAN_DATA
+#define USE_SCAN_SCRATCH
+
+#include "../Common/common.glsl"
+#include "../Common/buffers.glsl"
+
+#define WG_SIZE          256u
+#define ITEMS_PER_THREAD 4u
+#define BLOCK_SIZE       (WG_SIZE * ITEMS_PER_THREAD)
+
+uniform uint elementCount;
+
+void main() {
+    uint lane  = gl_LocalInvocationID.x;
+    uint block = gl_WorkGroupID.x;
+    uint baseIndex = block * BLOCK_SIZE + lane * ITEMS_PER_THREAD;
+
+    SCAN_TYPE blockOffset = scanScratch[block];
+    for (uint i = 0u; i < ITEMS_PER_THREAD; ++i) {
+        uint index = baseIndex + i;
+
+        if (index < elementCount) {
+            scanData[index] += blockOffset;
+        }
+    }
+}

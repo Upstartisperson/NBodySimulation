@@ -1,11 +1,20 @@
 #include "pch.h"
 #include "OctBuilder.c"
+#include "KarrasReference.h"
 
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 namespace Tests
 {
+
+    struct CpuMergeResult {
+        std::vector<Particle> particles;
+        std::vector<Mcode> mcodes;
+    };
+
+    static CpuMergeResult sortAndMergeParticlesCPU(const std::vector<Particle>& input);
+
     const std::filesystem::path originalDirectory = std::filesystem::current_path();
 
     std::vector<Particle> genParticles(size_t, glm::vec3, glm::vec3, float, float, float, uint32_t);
@@ -17,6 +26,27 @@ namespace Tests
 	TEST_CLASS(ShaderTests)
 	{
 	public: 
+
+        TEST_METHOD(BuildKarrasReference)
+        {
+            const std::vector<Mcode> mcodes = {
+                Mcode{0x0000000000000000ull, 0u, 0u},
+                Mcode{0x0000000000000000ull, 1u, 0u},
+                Mcode{0x0000000000000001ull, 2u, 0u},
+                Mcode{0x1000000000000000ull, 3u, 0u},
+                Mcode{0x7000000000000000ull, 4u, 0u}
+            };
+
+            const std::vector<Inode> inodes = KarrasReference::build(mcodes);
+
+            Assert::IsTrue(KarrasReference::validate(inodes, mcodes.size()));
+            Assert::AreEqual(static_cast<UINT32>(KarrasReference::NoInternalNode), inodes[0].aId);
+            Assert::AreEqual(static_cast<UINT32>(0), inodes[0].mRange[0]);
+            Assert::AreEqual(static_cast<UINT32>(4), inodes[0].mRange[1]);
+            Assert::AreEqual(static_cast<UINT32>(63), inodes[1].delta);
+            Assert::AreEqual(static_cast<UINT32>(0), inodes[1].mRange[0]);
+            Assert::AreEqual(static_cast<UINT32>(1), inodes[1].mRange[1]);
+        }
         
 		
 		TEST_METHOD(AABBTest)
@@ -137,22 +167,128 @@ namespace Tests
             close();
         }
 
+        TEST_METHOD(PrefixSumUint) {
+            const int pnum = 1e6;
+            setupOpenGLContext();
+            exposeShaderPaths();
+
+
+            std::vector<UINT> num(pnum);
+
+            for (int i = 0; i < pnum; i++) {
+                num[i] = 1;
+            }
+            
+            GLuint uintBuffer;
+            GLuint scrachBuffer;
+
+			createBuffer(uintBuffer, sizeof(UINT) * pnum, num.data());
+            createBuffer(scrachBuffer, sizeof(UINT) * pnum, nullptr);
+            glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT);
+            
+			OctBuilder builder = OctBuilder();
+
+            builder.exclusiveScanInPlace(uintBuffer, scrachBuffer, pnum, builder.scanUint);
+
+            glFinish();
+            glBindBuffer(GL_SHADER_STORAGE_BUFFER, uintBuffer);
+            glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof(UINT) * pnum, num.data());
+
+            for (GLuint i = 0; i < pnum; i++) {
+                Assert::AreEqual(num[i], i);
+            }
+
+            close();
+        }
+
+        TEST_METHOD(PrefixSumVec4) {
+            const int pnum = 1e6;
+            setupOpenGLContext();
+            exposeShaderPaths();
+
+            std::vector<glm::vec4> vecs(pnum);
+
+            for (int i = 0; i < pnum; i++) {
+                vecs[i] = glm::vec4(1.0);
+            }
+
+            GLuint vec4Buffer;
+            GLuint scrachBuffer;
+
+            createBuffer(vec4Buffer, sizeof(glm::vec4) * pnum, vecs.data());
+            createBuffer(scrachBuffer, sizeof(glm::vec4) * pnum, nullptr);
+            glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT);
+
+            OctBuilder builder = OctBuilder();
+
+            builder.exclusiveScanInPlace(vec4Buffer, scrachBuffer, pnum, builder.scanVec4);
+
+            glFinish();
+            glBindBuffer(GL_SHADER_STORAGE_BUFFER, vec4Buffer);
+            glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof(glm::vec4) * pnum, vecs.data());
+
+            for (int i = 0; i < pnum; i++) {
+                Assert::AreEqual(vecs[i].x, (float)i);
+                Assert::AreEqual(vecs[i].y, (float)i);
+                Assert::AreEqual(vecs[i].z, (float)i);
+            }
+
+            close();
+        }
+
 		TEST_METHOD(MERGE_PARTICLES) {
-            const int pnum = 1e2;
+            const int pnum = 1e1;
+            const int pnumUnmerged = pnum + 10 * 3;
 			setupOpenGLContext();
 			exposeShaderPaths();
 			std::vector<Particle> particles = genParticles(pnum, glm::vec3(-100.0f), glm::vec3(100.0f), 0.1f, 10.0f, 10.0f, 1234);
+            
+			for (int i = 0; i < 10; i++) {
+                particles.push_back(particles[0]);
+                particles.push_back(particles[pnum / 2]);
+                particles.push_back(particles[pnum - 1]);
+			}
+
+
 			OctBuilder builder;
 			builder.init(particles);
-			const GLuint octreebuff = builder.build(nullptr, 0);
-			std::array<Octnode, 2 * pnum> octnodes{};
+			const GLuint pbuff = builder.build(nullptr, 3);
+			std::vector<Particle> mergedParticles(pnum);
 			glFinish();
-			glBindBuffer(GL_SHADER_STORAGE_BUFFER, octreebuff);
-			glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof(octnodes), octnodes.data());
+			glBindBuffer(GL_SHADER_STORAGE_BUFFER, pbuff);
+			glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof(Particle) * pnum, mergedParticles.data());
+
+            //std::vector<UINT> scanData(pnumUnmerged);
+            //glBindBuffer(GL_SHADER_STORAGE_BUFFER, builder.buffers.scanDataBuffer);
+            //glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof(UINT) * pnumUnmerged, scanData.data());
+
+            CpuMergeResult expected = sortAndMergeParticlesCPU(particles);
+
+            Assert::AreEqual(expected.particles.size(), expected.mcodes.size());
+
+            for (size_t i = 1; i < expected.mcodes.size(); ++i) {
+                Assert::IsTrue(expected.mcodes[i - 1].code < expected.mcodes[i].code);
+            }
+
+
+			for (int i = 0; i < pnum; i++) {
+
+                //float err = glm::length(mergedParticles[i].pos - expected.particles[i].pos);
+				
+				Assert::IsTrue(glm::length(mergedParticles[i].pos - expected.particles[i].pos) < 1e-4f);
+                Assert::IsTrue(glm::length(mergedParticles[i].vel - expected.particles[i].vel) < 1e-4f);
+                Assert::IsTrue(std::abs(mergedParticles[i].mass - expected.particles[i].mass) < 1e-4f);
+                Assert::IsTrue(std::abs(mergedParticles[i].E - expected.particles[i].E) < 1e-2f);
+			}
+
+
+
 			close();
 		}
 
 	};
+
+
 
     void exposeShaderPaths() {
         std::filesystem::path shaderDirectory = originalDirectory;
@@ -170,7 +306,7 @@ namespace Tests
 		Assert::IsTrue(glfwInit());
 		glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
 		glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
-		glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+		glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 6);
 		glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 		GLFWwindow* window = glfwCreateWindow(1, 1, "OpenGL Context", nullptr, nullptr);
 		Assert::IsNotNull(window);
@@ -200,6 +336,81 @@ namespace Tests
         }
 
         return code;
+    }
+
+    static CpuMergeResult sortAndMergeParticlesCPU(const std::vector<Particle>& input) {
+        CpuMergeResult result;
+        if (input.empty()) return result;
+
+        glm::vec3 minimum = input[0].pos;
+        glm::vec3 maximum = input[0].pos;
+
+        for (const Particle& p : input) {
+            minimum = glm::min(minimum, p.pos);
+            maximum = glm::max(maximum, p.pos);
+        }
+
+        std::vector<Mcode> sorted;
+        sorted.reserve(input.size());
+
+        for (uint32_t i = 0; i < input.size(); ++i) {
+            sorted.push_back({ encodeMorton(input[i].pos, minimum, maximum), i });
+        }
+
+        std::sort(sorted.begin(), sorted.end(), [](const Mcode& a, const Mcode& b) {
+            if (a.code != b.code) return a.code < b.code;
+            return a.pId < b.pId;
+            });
+
+        result.particles.reserve(input.size());
+        result.mcodes.reserve(input.size());
+
+        for (size_t i = 0; i < sorted.size();) {
+            size_t start = i;
+            uint64_t code = sorted[i].code;
+
+            glm::dvec3 momentum(0.0);
+            glm::dvec3 weightedPosition(0.0);
+            double mass = 0.0;
+            double totalEnergy = 0.0;
+
+            while (i < sorted.size() && sorted[i].code == code) {
+                const Particle& p = input[sorted[i].pId];
+
+                glm::dvec3 position = p.pos;
+                glm::dvec3 velocity = p.vel;
+                double m = p.mass;
+
+                weightedPosition += position * m;
+                momentum += velocity * m;
+                totalEnergy += p.E + 0.5 * m * glm::dot(velocity, velocity);
+                mass += m;
+
+                ++i;
+            }
+
+            if (mass <= 0.0) continue;
+
+            glm::dvec3 mergedPosition = weightedPosition / mass;
+            glm::dvec3 mergedVelocity = momentum / mass;
+            double mergedEnergy = totalEnergy - 0.5 * mass * glm::dot(mergedVelocity, mergedVelocity);
+
+            Particle merged = input[sorted[start].pId];
+
+            merged.pos = glm::vec3(mergedPosition);
+            merged.mass = static_cast<float>(mass);
+            merged.vel = glm::vec3(mergedVelocity);
+            merged.E = static_cast<float>(mergedEnergy);
+            merged.acc = glm::vec3(0.0f);
+            merged.oId = -1.0f;
+
+            uint32_t destination = static_cast<uint32_t>(result.particles.size());
+
+            result.particles.push_back(merged);
+            result.mcodes.push_back({ code, destination });
+        }
+
+        return result;
     }
 
     std::vector<Particle> genParticles(

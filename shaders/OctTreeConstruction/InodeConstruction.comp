@@ -1,0 +1,86 @@
+#version 460
+layout(local_size_x = 256) in;
+
+#define USE_BUFFER_SIZE
+#define USE_MORTON_INPUT
+#define USE_INODE
+
+#include "../Common/common.glsl"
+#include "../Common/buffers.glsl"
+
+int commonPrefix(int i, int j, int count) {
+    if (j < 0 || j >= count) return -1;
+
+    // The high word carries only 31 Morton bits. The low word carries 32.
+    uvec2 differingBits = mcodes[i].code ^ mcodes[j].code;
+    int highBit = findMSB(differingBits.y & 0x7fffffffu);
+    if (highBit >= 0) return 30 - highBit;
+
+    int lowBit = findMSB(differingBits.x);
+    if (lowBit >= 0) return 62 - lowBit;
+
+    // Use the sorted leaf index as a suffix to distinguish duplicate keys.
+    return MORTON_TOTAL_BITS + 31 - findMSB(uint(i) ^ uint(j));
+}
+
+void main() {
+    uint nodeIndex = gl_GlobalInvocationID.x;
+    if (pnum < 2u || nodeIndex >= pnum - 1u) return;
+
+    // Karras (2012), Figure 4. Each invocation builds one internal node.
+    int i = int(nodeIndex);
+    int count = int(pnum);
+    int leftPrefix = commonPrefix(i, i - 1, count);
+    int rightPrefix = commonPrefix(i, i + 1, count);
+    int direction = rightPrefix > leftPrefix ? 1 : -1;
+    int minPrefix = min(leftPrefix, rightPrefix);
+
+    // Bound the exponential search by the available keys in this direction.
+    int maxLength = direction > 0 ? count - 1 - i : i;
+    int upper = 2;
+    while (upper <= maxLength && commonPrefix(i, i + upper * direction, count) > minPrefix) {
+        upper += min(upper, maxLength + 1 - upper);
+    }
+
+    int length = 1;
+    while (upper - length > 1) {
+        int middle = length + (upper - length) / 2;
+        if (commonPrefix(i, i + middle * direction, count) > minPrefix) {
+            length = middle;
+        } else {
+            upper = middle;
+        }
+    }
+
+    int end = i + length * direction;
+    int first = min(i, end);
+    int last = max(i, end);
+    int nodePrefix = commonPrefix(first, last, count);
+
+    // Find the last leaf on the left side of the first differing bit.
+    int split = first;
+    upper = last;
+    while (upper - split > 1) {
+        int middle = split + (upper - split) / 2;
+        if (commonPrefix(first, middle, count) > nodePrefix) {
+            split = middle;
+        } else {
+            upper = middle;
+        }
+    }
+
+    uint leftChild = split == first ? NO_INTERNAL_NODE : uint(split);
+    uint rightChild = split + 1 == last ? NO_INTERNAL_NODE : uint(split + 1);
+
+    // Write individual fields so the parent's aId store is independent.
+    inodes[nodeIndex].lId = leftChild;
+    inodes[nodeIndex].rId = rightChild;
+    // The duplicate-key suffix affects topology but adds no spatial depth.
+    inodes[nodeIndex].delta = uint(min(nodePrefix, MORTON_TOTAL_BITS));
+    inodes[nodeIndex].mRange[0] = uint(first);
+    inodes[nodeIndex].mRange[1] = uint(last);
+
+    if (nodeIndex == 0u) inodes[nodeIndex].aId = NO_INTERNAL_NODE;
+    if (leftChild != NO_INTERNAL_NODE) inodes[leftChild].aId = nodeIndex;
+    if (rightChild != NO_INTERNAL_NODE) inodes[rightChild].aId = nodeIndex;
+}

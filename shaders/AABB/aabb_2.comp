@@ -1,11 +1,11 @@
-#version 430 core
+#version 460 core
 layout(local_size_x = 256) in;
 uniform uint aabbPartialNum;
 #define USE_AABB_PARTIAL
 #define USE_AABB
 
-#include "./Common/common.glsl";
-#include "./Common/buffers.glsl";
+#include "../Common/common.glsl";
+#include "../Common/buffers.glsl";
 
 
 shared vec4 sMin[256];

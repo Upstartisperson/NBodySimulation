@@ -1,0 +1,47 @@
+#version 460
+layout (local_size_x = 256) in;
+
+#define USE_BUFFER_SIZE
+#define USE_SCAN_DATA
+#define USE_PARTICLE_INPUT
+#define USE_PARTICLE_OUTPUT
+#define USE_MORTON_INPUT
+#define USE_MORTON_OUTPUT
+
+#include "..\Common\common.glsl";
+#include "..\Common\buffers.glsl";
+
+void main() {
+    uint gid = gl_GlobalInvocationID.x;
+    if (gid >= pnum) return;
+
+    Mcode mcode = mcodes[gid];
+    if (gid > 0u && isequal(mcode, mcodes[gid - 1u])) return;
+
+    vec3 momentum = vec3(0.0);
+    vec3 force = vec3(0.0);
+    vec3 moment = vec3(0.0);
+    float mass = 0;
+    float energy = 0;
+    
+    
+    for (uint i = gid; i < pnum && isequal(mcodes[i], mcode); ++i) {
+        uint pId = mcodes[i].pId;
+        momentum += pbuffI[pId].eVel.xyz * pbuffI[pId].mPos.w;
+        energy += pbuffI[pId].eVel.w + pbuffI[pId].mPos.w * 0.5 * dot(pbuffI[pId].eVel.xyz, pbuffI[pId].eVel.xyz);
+        moment +=  pbuffI[pId].mPos.xyz * pbuffI[pId].mPos.w;
+        mass += pbuffI[pId].mPos.w;
+        force += pbuffI[pId].acc.xyz * pbuffI[pId].mPos.w; 
+    }
+
+    Particle merged = pbuffI[mcode.pId];
+    merged.eVel.xyz = momentum / mass;
+    merged.eVel.w = energy - mass * 0.5 * dot(merged.eVel.xyz, merged.eVel.xyz);
+    merged.mPos = vec4(moment / mass, mass);
+    merged.acc.xyz = force / mass;
+
+    uint outputIndex = scanData[gid];
+    mcode.pId = outputIndex;
+    pbuffO[outputIndex] = merged;
+    mcodes_out[outputIndex] = mcode;
+}

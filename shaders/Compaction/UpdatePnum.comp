@@ -1,0 +1,17 @@
+#version 460
+layout (local_size_x = 1) in;
+
+#define USE_BUFFER_SIZE
+#define USE_SCAN_DATA
+#define USE_MORTON_INPUT
+
+#include "..\Common\common.glsl";
+#include "..\Common\buffers.glsl";
+
+void main() {
+    if (gl_GlobalInvocationID.x != 0u || pnum == 0u) return;
+
+    uint last = pnum - 1u;
+    bool lastStartsRun = last == 0u || !isequal(mcodes[last], mcodes[last - 1u]);
+    pnum = scanData[last] + (lastStartsRun ? 1u : 0u);
+}

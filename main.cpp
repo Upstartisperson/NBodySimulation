@@ -14,6 +14,7 @@
 #include "ShaderMethods.hpp"
 #include "pipeline_tests.h"
 #include "utils.h"
+//#include "OctBuilder.c"
 
 namespace {
 
@@ -29,6 +30,9 @@ GLuint vertexArray = 0;
 GLuint particleInput = 0;
 GLuint activeParticles = InitialParticleCount;
 
+
+
+
 void initializeGpuData(std::vector<Particle> particles) {
     //AABBWorkgroupSize
     //pnum = static_cast<int>(particles.size());
@@ -38,7 +42,7 @@ void initializeGpuData(std::vector<Particle> particles) {
 
     // Main Buffers
     GLuint pnum = static_cast<GLuint>(particles.size());
-    createBuffer(buffers.particleNumber, sizeof(GLuint), &pnum);
+    createBuffer(buffers.bufferSize, sizeof(GLuint), &pnum);
     createBuffer(buffers.particleBuffers[0], sizeof(Particle) * pnum, particles.data());
     createBuffer(buffers.particleBuffers[1], sizeof(Particle) * pnum);
     createBuffer(buffers.aabbBuffer, sizeof(GLuint) * 8);
@@ -46,7 +50,7 @@ void initializeGpuData(std::vector<Particle> particles) {
     createBuffer(buffers.mortonBuffer[1], sizeof(Mcode) * pnum);
     createBuffer(buffers.inodeBuffer, sizeof(Inode) * (pnum - 1));
     //createBuffer(buffers.octnodeBuffer, sizeof(Octnode) * calcOctBounds(pnum));
-    createBuffer(buffers.scanBuffer, sizeof(GLuint) * pnum);
+    createBuffer(buffers.scanDataBuffer, sizeof(GLuint) * pnum);
     createBuffer(buffers.momentBuffer, sizeof(glm::vec4) * pnum);
     createBuffer(buffers.momentBuffer, sizeof(glm::vec4) * pnum);
 
@@ -141,7 +145,7 @@ void cleanup() {
     //if (buffers.colorBuffer) glDeleteBuffers(1, &buffers.colorBuffer);
     if (buffers.aabbBuffer) glDeleteBuffers(1, &buffers.aabbBuffer);
     if (buffers.momentBuffer) glDeleteBuffers(1, &buffers.momentBuffer);
-    if (buffers.scanBuffer) glDeleteBuffers(1, &buffers.scanBuffer);
+    if (buffers.scanDataBuffer) glDeleteBuffers(1, &buffers.scanDataBuffer);
     if (window) glfwDestroyWindow(window);
     glfwTerminate();
 }
@@ -165,7 +169,7 @@ int main() {
         glfwSetFramebufferSizeCallback(window, framebufferSizeCallback);
 #pragma endregion
         
-        pointProgram = createGraphicsProgram("shaders/points.vert", "shaders/points.frag");
+        pointProgram = createGraphicsProgram("shaders/Rendering/points.vert", "shaders/Rendering/points.frag");
         for (std::size_t i = 0; i < ComputeShaderCount; ++i)
             computePrograms[i] = createProgram(GL_COMPUTE_SHADER, computeShaderFiles[i]);
 
@@ -198,6 +202,9 @@ int main() {
             cleanup();
             return 0;
         }
+        //OctBuilder builder = OctBuilder();
+        
+        
 
 #pragma region MAIN_LOOP
         while (!glfwWindowShouldClose(window)) {

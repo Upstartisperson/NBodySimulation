@@ -12,10 +12,18 @@ private:
 
 	static constexpr GLuint AABBWorkgroupSize = 256;
 	static constexpr GLuint workGroupSize = 256;
+	static constexpr GLuint SCAN_BLOCK_SIZE = 1024u;
+	static constexpr GLuint SCAN_MAX_BLOCKS = 4096u;
 
+	struct ScanPrograms {
+		GLuint blocks;
+		GLuint blockSums;
+		GLuint addOffsets;
+	};
 
+	
 
-	StorageBuffers buffers;
+	
 	GLuint vertexArray = 0;
 	GLuint pInput = 0; // Index of the current input particle buffer (0 or 1)
 	GLuint mInput = 0; // Index of the current input morton buffer (0 or 1)
@@ -26,32 +34,40 @@ private:
 	int aabbPartialNum = 0;
 
 public:
-
+	StorageBuffers buffers;
+	ScanPrograms scanUint;
+	ScanPrograms scanVec4;
+	
 	OctBuilder() {
 		for (std::size_t i = 0; i < ComputeShaderCount; ++i) {
 			computePrograms[i] = createProgram(GL_COMPUTE_SHADER, computeShaderFiles[i]); //From shaderMethods.hpp
 		}
+		scanUint = { computePrograms[7], computePrograms[8], computePrograms[9]};
+		scanVec4 = { computePrograms[10], computePrograms[11], computePrograms[12]};
 	}
 
 	void init(const std::vector<Particle>& particles) {
 		
 		pnum = static_cast<int>(particles.size());
+		BufferSize bsize = { static_cast<GLuint>(pnum), static_cast<GLuint>(calcOctBounds(pnum)) };
 		GLuint aabbWGnum = (static_cast<GLuint>(pnum) + AABBWorkgroupSize - 1) / AABBWorkgroupSize;
 		
 		aabbPartialNum = (pnum + AABBWorkgroupSize - 1) / AABBWorkgroupSize; //chaeck if need both
 		
 		// Main Buffers
-		createBuffer(buffers.particleNumber, sizeof(GLuint), &pnum);
+		createBuffer(buffers.bufferSize, sizeof(GLuint) * 2, &bsize);
 		createBuffer(buffers.particleBuffers[0], sizeof(Particle) * pnum, particles.data());
 		createBuffer(buffers.particleBuffers[1], sizeof(Particle) * pnum);
 		createBuffer(buffers.aabbBuffer, sizeof(GLuint) * 8);
 		createBuffer(buffers.mortonBuffer[0], sizeof(Mcode) * pnum);
 		createBuffer(buffers.mortonBuffer[1], sizeof(Mcode) * pnum);
-		createBuffer(buffers.inodeBuffer, sizeof(Inode) * (pnum - 1));
+		createBuffer(buffers.inodeBuffer, sizeof(Inode) * (pnum > 1 ? pnum - 1 : 0));
 		createBuffer(buffers.octnodeBuffer, sizeof(Octnode) * calcOctBounds(pnum));
-		createBuffer(buffers.scanBuffer, sizeof(GLuint) * pnum);
+		createBuffer(buffers.scanDataBuffer, sizeof(glm::vec4) * pnum);
 		createBuffer(buffers.momentBuffer, sizeof(glm::vec4) * pnum);
 		createBuffer(buffers.momentBuffer, sizeof(glm::vec4) * pnum);
+		
+		createBuffer(buffers.scanScratchBuffer, sizeof(glm::vec4) * (SCAN_MAX_BLOCKS + 1u));
 
 		// AABB scratch buffers
 		createBuffer(buffers.aabbPartial, sizeof(GLuint) * 8 * aabbWGnum);
@@ -61,15 +77,6 @@ public:
 		createBuffer(buffers.radixTileOffsets, sizeof(GLuint) * 256 * aabbWGnum);
 		createBuffer(buffers.radixTotals, sizeof(GLuint) * 256);
 		createBuffer(buffers.radixBases, sizeof(GLuint) * 256);
-
-
-
-		//createBuffer(buffers.accelerationBuffer, sizeof(glm::vec4) * pnum);
-		//createBuffer(buffers.colorBuffer, sizeof(glm::vec4) * pnum);
-
-
-		
-
 		
 		bindMainBuffers(buffers, pInput, mInput);
 
@@ -102,9 +109,9 @@ public:
 		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
 		if (step == 4) return buffers.inodeBuffer;
 
-		scanOffsets();
+		calcInodeEdgeLengths();
 		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
-		if (step == 5) return buffers.scanBuffer;
+		if (step == 5) return buffers.scanDataBuffer;
 
 		scanMoments();
 		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
@@ -144,68 +151,97 @@ private:
 	}
 
 	void sortMorton() {
+		constexpr GLuint TILE_SIZE = 256u;
+		constexpr GLuint RADIX = 256u;
+		constexpr GLuint RADIX_PASSES = 8u;
 
-		const GLuint tileCount = (pnum + 1023u) / 1024u;
+		const GLuint tileCount =
+			(pnum + TILE_SIZE - 1u) / TILE_SIZE;
 
-		for (GLuint pass = 0; pass < 8; ++pass)
+		if (tileCount > 4096u) throw std::runtime_error("Radix sort exceeds MAX_TILES");
+
+		// Bind radix scratch buffers.
+		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_RADIX_HIST, buffers.radixHist);
+		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_RADIX_TILE_OFFSETS, buffers.radixTileOffsets);
+		glBindBufferBase( GL_SHADER_STORAGE_BUFFER, SSBO_RADIX_TOTALS, buffers.radixTotals);
+		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_RADIX_BASES, buffers.radixBases);
+
+		for (GLuint pass = 0; pass < RADIX_PASSES; ++pass)
 		{
-			// Bind scratch buffers for radix sort
-			glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_RADIX_HIST, buffers.radixHist);
-			glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_RADIX_TILE_OFFSETS, buffers.radixTileOffsets);
-			glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_RADIX_TOTALS, buffers.radixTotals);
-			glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_RADIX_BASES, buffers.radixBases);
-
-			// 1. Calculate tile histograms		
+			// 1. Histogram
 			glUseProgram(computePrograms[3]);
 			glUniform1ui(glGetUniformLocation(computePrograms[3], "tileCount"), tileCount);
-			glUniform1ui(glGetUniformLocation(computePrograms[3], "radixPass"), pass);
-
+			glUniform1ui(glGetUniformLocation(computePrograms[3], "radixPass"), pass );
+			
 			glDispatchCompute(tileCount, 1, 1);
 			glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
 
-			// 2. Calculate exclusive tile offsets.
+			// 2. Tile prefix
 			glUseProgram(computePrograms[4]);
 			glUniform1ui(glGetUniformLocation(computePrograms[4], "tileCount"), tileCount);
-
-			glDispatchCompute(256, 1, 1);
+			glDispatchCompute(RADIX, 1, 1);
 			glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
-			
-			// 3. Calculate global digit bases.
-			glUseProgram(computePrograms[5]);
 
+			// 3. Global digit prefix
+			glUseProgram(computePrograms[5]);
 			glDispatchCompute(1, 1, 1);
 			glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
 
-			// 4. Stable scatter, one digit at a time.
+			// 4. Scatter ALL digits simultaneously
 			glUseProgram(computePrograms[6]);
-
 			glUniform1ui(glGetUniformLocation(computePrograms[6], "radixPass"), pass);
+			glDispatchCompute(tileCount, 1, 1);
+			glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
 
-			for (GLuint digit = 0; digit < 256; ++digit)
-			{
-				glUniform1ui(
-					glGetUniformLocation(computePrograms[6], "targetDigit"),
-					digit
-				);
-
-				glDispatchCompute(tileCount, 1, 1);
-				glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
-			}
-			
+			// Swap Morton input/output.
 			swapMortonBuffers();
 		}
 	}
 
 	void mergeParticles() {
-		std::cout << "NOT IMPLEMENTED: mergeParticles()\n";
+		if (pnum == 0) {
+			std::cerr << "ERROR: Cannot build AABB with zero particles.\n";
+			return;
+		}
+
+		UINT dispatchSize = (pnum + workGroupSize - 1u) / workGroupSize;
+
+		//Calculate Predicates for each particle
+		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_SCAN_DATA, buffers.scanDataBuffer);
+		glUseProgram(computePrograms[13]);
+		glDispatchCompute(dispatchSize, 1, 1);
+		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT); // Ensure final predicates are visible to subsequent compute shaders.)
+
+		//Scan Predicates to get new particle offsets
+		exclusiveScanInPlace(buffers.scanDataBuffer, buffers.scanScratchBuffer, pnum, scanUint);
+		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
+
+		//Merge Particles based on new offsets
+		glUseProgram(computePrograms[14]);
+		glDispatchCompute(dispatchSize, 1, 1);
+		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT); // Ensure final particles are visible to subsequent compute shaders.)
+
+		//Update particle count
+		glUseProgram(computePrograms[15]);
+		glDispatchCompute(1, 1, 1);
+		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT); // Ensure final particle count is visible to subsequent compute shaders.)
+		swapPointBuffers(); // Swap the input and output particle buffers for the next step
+		swapMortonBuffers();
+		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT); // Ensure final particle count is visible to subsequent compute shaders.)
 	}
 
 	void buildRadix() {
-		std::cout << "NOT IMPLEMENTED: buildRadix()\n";
+		if (pnum < 2) return;
+		const GLuint nodeCapacity = static_cast<GLuint>(pnum - 1);
+		glUseProgram(computePrograms[17]);
+		glDispatchCompute((nodeCapacity + workGroupSize - 1u) / workGroupSize, 1, 1);
 	}
 
-	void scanOffsets() {
-		std::cout << "NOT IMPLEMENTED: scanOffsets()\n";
+	void calcInodeEdgeLengths() {
+		if (pnum < 2) return;
+		const GLuint nodeCapacity = static_cast<GLuint>(pnum - 1);
+		glUseProgram(computePrograms[18]);
+		glDispatchCompute((nodeCapacity + workGroupSize - 1u) / workGroupSize, 1, 1);
 	}
 
 	void scanMoments() {
@@ -215,6 +251,44 @@ private:
 	void buildOctree() {
 		std::cout << "NOT IMPLEMENTED: buildOctree()\n";
 	}
+	public:
+
+	void exclusiveScanInPlace(GLuint dataBuffer, GLuint scratchBuffer, GLuint elementCount, const ScanPrograms& programs) {
+		if (elementCount == 0u) return;
+
+		const GLuint blockCount = (elementCount + SCAN_BLOCK_SIZE - 1u) / SCAN_BLOCK_SIZE;
+
+		if (blockCount > SCAN_MAX_BLOCKS) {
+			throw std::runtime_error("Exclusive scan exceeds MAX_BLOCKS");
+		}
+
+		// Bind the in-place data buffer and scratch buffer.
+		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_SCAN_DATA, dataBuffer);
+		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_SCAN_SCRATCH, scratchBuffer);
+
+		// Stage 1: Local block scans
+		glUseProgram(programs.blocks);
+		glUniform1ui(glGetUniformLocation(programs.blocks, "elementCount"), elementCount);
+
+		glDispatchCompute(blockCount, 1, 1);
+		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
+
+		// Stage 2: Scan block totals
+		glUseProgram(programs.blockSums);
+		glUniform1ui(glGetUniformLocation(programs.blockSums, "blockCount"), blockCount);
+
+		glDispatchCompute(1, 1, 1);
+
+		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
+
+		// Stage 3: Add global offsets
+		glUseProgram(programs.addOffsets);
+		glUniform1ui(glGetUniformLocation(programs.addOffsets, "elementCount"), elementCount);
+		glDispatchCompute(blockCount, 1, 1);
+		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
+	}
+
+	private:
 
 	// Swaps input and output particle buffers, ensuring that layout 0 is always the input particle buffer and layout 1 is always the output particle buffer
 	void swapPointBuffers() {
@@ -256,7 +330,7 @@ private:
 //	void sortMorton();
 //	void mergeParticles();
 //	void buildRadix();
-//	void scanOffsets();
+//	void calcInodeEdgeLengths();
 //	void scanMoments();
 //	void buildOctree();
 //	void swapbuffers();

@@ -1,0 +1,74 @@
+#define USE_SCAN_SCRATCH
+
+#include "../Common/common.glsl"
+#include "../Common/buffers.glsl"
+
+#define WG_SIZE          256u
+#define ITEMS_PER_THREAD 16u
+#define MAX_BLOCKS       (WG_SIZE * ITEMS_PER_THREAD)
+
+uniform uint blockCount;
+
+shared SCAN_TYPE s_data[WG_SIZE];
+
+void main()
+{
+    uint lane = gl_LocalInvocationID.x;
+
+    // 1. Calculate sum of this invocation's sixteen consecutive block totals
+    SCAN_TYPE localSum = SCAN_ZERO;
+
+    for (uint i = 0u; i < ITEMS_PER_THREAD; ++i) {
+        uint index = lane * ITEMS_PER_THREAD + i;
+        if (index < blockCount) localSum += scanScratch[index];
+    }
+
+    s_data[lane] = localSum;
+
+    // All original block totals must be loaded
+    // before any scratch entries are overwritten.
+    barrier();
+
+    // 2. Convert each group of sixteen totals into a local exclusive prefix
+
+    SCAN_TYPE running = SCAN_ZERO;
+    for (uint i = 0u; i < ITEMS_PER_THREAD; ++i) {
+        uint index = lane * ITEMS_PER_THREAD + i;
+        if (index < blockCount) {
+            SCAN_TYPE value = scanScratch[index];
+            scanScratch[index] = running;
+            running += value;
+        }
+    }
+
+    // Make scratch writes visible before the
+    // later reads of these local prefixes.
+    memoryBarrierBuffer();
+    barrier();
+
+    // 3. Kogge-Stone scan of invocation totals
+    for (uint offset = 1u; offset < WG_SIZE; offset <<= 1u) {
+        SCAN_TYPE previous = SCAN_ZERO;
+        if (lane >= offset) previous = s_data[lane - offset];
+
+        barrier();
+        
+        s_data[lane] = s_data[lane] + previous;
+
+        barrier();
+    }
+
+    // 4. Add preceding invocation totals
+    SCAN_TYPE threadOffset = s_data[lane] - localSum;
+    for (uint i = 0u; i < ITEMS_PER_THREAD; ++i) {
+        uint index = lane * ITEMS_PER_THREAD + i;
+        if (index < blockCount) {
+            scanScratch[index] += threadOffset;
+        }
+    }
+
+    // 5. Save total of original input array
+    if (lane == WG_SIZE - 1u) {
+        scanScratch[blockCount] = s_data[lane];
+    }
+}

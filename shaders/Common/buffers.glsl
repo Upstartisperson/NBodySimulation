@@ -1,11 +1,36 @@
 #ifndef BUFFERS_GLSL
 #define BUFFERS_GLSL
 
-#ifdef USE_PARTICLE_NUMBER
-layout(std430, binding = SSBO_PARTICLE_NUMBER)
-buffer ParticleNumberBuffer { uint pnum; };
-//uniform uint pnum = pnumBuffer[0];
+#ifndef SCAN_TYPE_GLSL
+#define SCAN_TYPE_GLSL
+
+#ifdef SCAN_VEC4
+
+    #define SCAN_TYPE vec4
+    #define SCAN_ZERO vec4(0.0)
+
+#else
+
+    #define SCAN_TYPE uint
+    #define SCAN_ZERO 0u
+
 #endif
+
+#endif
+
+
+// #ifdef USE_BUFFER_SIZE
+// layout(std430, binding = SSBO_PARTICLE_NUMBER)
+// buffer ParticleNumberBuffer { uint pnum; };
+// //uniform uint pnum = pnumBuffer[0];
+// #endif
+
+#ifdef USE_BUFFER_SIZE
+layout(std430, binding = SSBO_BUFFER_SIZE)
+buffer BufferSizeBuffer { uint pnum; uint onum; };
+#endif
+
+
 
 // Particle buffers
 #ifdef USE_PARTICLE_INPUT
@@ -15,7 +40,7 @@ buffer ParticleInputBuffer { Particle pbuffI[]; };
 
 #ifdef USE_PARTICLE_OUTPUT
 layout(std430, binding = SSBO_PARTICLE_OUTPUT)
-buffer ParticleOutputBuffer { Particle pBbuffO[];};
+buffer ParticleOutputBuffer { Particle pbuffO[];};
 #endif
 
 // AABB
@@ -35,6 +60,7 @@ layout(std430, binding = SSBO_MORTON_OUTPUT)
 buffer MortonBufferOutput { Mcode mcodes_out[];};
 #endif
 
+// Radix Sort
 #ifdef USE_MORTON_SCRATCH
 layout(std430, binding = SSBO_RADIX_HIST)
 buffer RadixHistogramBuffer { uint radixHist[]; };
@@ -43,12 +69,23 @@ layout(std430, binding = SSBO_RADIX_TILE_OFFSETS)
 buffer RadixTileOffsetBuffer { uint radixTileOffsets[]; };
 
 layout(std430, binding = SSBO_RADIX_TOTALS)
-buffer RadixTotalsBuffer {
-    uint radixDigitTotals[];
-};
+buffer RadixTotalsBuffer { uint radixDigitTotals[]; };
 
 layout(std430, binding = SSBO_RADIX_BASES)
 buffer RadixBasesBuffer { uint radixDigitBases[]; };
+#endif
+
+//Scan
+// Generic in-place scan data
+#ifdef USE_SCAN_DATA
+layout(std430, binding = SSBO_SCAN_DATA)
+buffer GenericScanDataBuffer { SCAN_TYPE scanData[]; };
+#endif
+
+// Generic scan scratch storage
+#ifdef USE_SCAN_SCRATCH
+layout(std430, binding = SSBO_SCAN_SCRATCH)
+buffer GenericScanScratchBuffer { SCAN_TYPE scanScratch[]; };
 #endif
 
 // Binary radix tree
@@ -91,10 +128,5 @@ layout(std430, binding = SSBO_MOMENTS)
 buffer MomentBuffer { vec4 m1Buff[]; };
 #endif
 
-// Prefix scans
-#ifdef USE_SCAN
-layout(std430, binding = SSBO_SCAN)
-buffer ScanBuffer { uint scanBuff[]; };
-#endif
 
 #endif

@@ -1,0 +1,24 @@
+#version 460
+layout(local_size_x = 256) in;
+
+#define USE_BUFFER_SIZE
+#define USE_INODE
+#define USE_SCAN_DATA
+
+#include "../Common/common.glsl"
+#include "../Common/buffers.glsl"
+
+uint childOctreeDepth(uint childIndex) {
+    if (childIndex == NO_INTERNAL_NODE) return uint(OCTREE_MAX_DEPTH);
+    return inodes[childIndex].delta / 3u;
+}
+
+void main() {
+    uint nodeIndex = gl_GlobalInvocationID.x;
+    if (pnum < 2u || nodeIndex >= pnum - 1u) return;
+
+    uint parentDepth = inodes[nodeIndex].delta / 3u;
+    uint leftLength = childOctreeDepth(inodes[nodeIndex].lId) - parentDepth;
+    uint rightLength = childOctreeDepth(inodes[nodeIndex].rId) - parentDepth;
+    scanData[nodeIndex] = leftLength + rightLength;
+}

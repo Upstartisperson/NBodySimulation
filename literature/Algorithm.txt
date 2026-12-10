@@ -1,11 +1,11 @@
 // TODO: Goal Interactive N-Body Simulation with OpenGL and Compute Shaders 1M+ particles 
  
-// Part 1: Octree Construction
-// Step 1-x: use method adapted from "Karras / Maximizing Parallelism in the Construction of BVHs, Octrees, and k-d Trees"
-// Step one: use compute shader to determine one AABB for the particles in pbuffI, [use parallel reduction to find min and max of each axis] Minimum AAB: [1,1,1] to prevent divbyzero
-// Step two: use compute shader to build Mcode buffer (mcodes); assign paricles a morton code based on their position (21 bit per axis representation scaled to AABB - To give maximum resolution)
-// Step three: use compute shader to sort mcodes based on their morton code (using radix sort [examine adapdive merge sort as an alternitve for nearly sorted arrays])
-// Step four: use compute shader to merge mcodes and particles (pbuffI) with the same morton code (itterate through mcode[parallel compaction]
+x// Part 1: Octree Construction
+x// Step 1-x: use method adapted from "Karras / Maximizing Parallelism in the Construction of BVHs, Octrees, and k-d Trees"
+x// Step one: use compute shader to determine one AABB for the particles in pbuffI, [use parallel reduction to find min and max of each axis] Minimum AAB: [1,1,1] to prevent divbyzero
+x// Step two: use compute shader to build Mcode buffer (mcodes); assign paricles a morton code based on their position (21 bit per axis representation scaled to AABB - To give maximum resolution)
+x// Step three: use compute shader to sort mcodes based on their morton code (using radix sort [examine adapdive merge sort as an alternitve for nearly sorted arrays])
+x// Step four: use compute shader to merge mcodes and particles (pbuffI) with the same morton code (itterate through mcode[parallel compaction]
 		// Sum masses; Use COE; Perfectly inelastic collision; 
 		// Each particle has an E value use this to conserve energy
 		// Merge into the mcode and partilce with the smallest id; set mass of other particle = -1]

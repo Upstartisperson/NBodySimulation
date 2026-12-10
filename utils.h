@@ -9,6 +9,11 @@
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 
+struct BufferSize {
+	GLuint pnum;
+	GLuint octnum;
+};
+
 
 struct Particle {   // Particle structure Size 32byte  
     glm::vec3 pos;
@@ -56,14 +61,16 @@ extern UINT32 rootOffset;	// Length of edge connecting root Inode Lchild edge to
 //Octnode::UINT32 cMask;		// 4 bytes for child mask (8bits used),  // prolly slower but should test
 
 struct StorageBuffers {
-	GLuint particleNumber = 0;	// Buffer to store the number of active particles in the simulation, useful length of pbuffO (after assined)
+	GLuint bufferSize = 0;	// Buffer to store the number of active particles in the simulation, useful length of pbuffO (after assined)
 	GLuint particleBuffers[2] = {};
 	GLuint aabbBuffer = 0;
 	GLuint mortonBuffer[2] = {};
 	GLuint inodeBuffer = 0;
 	GLuint octnodeBuffer = 0;
-	GLuint scanBuffer = 0;
+	GLuint scanDataBuffer = 0;
 	GLuint momentBuffer = 0;
+
+	GLuint scanScratchBuffer = 0;	// Scratch buffer for scan, used to store intermediate results during scan operation	
 
 	//Scratch Buffers for AABB
 	GLuint aabbPartial = 0;

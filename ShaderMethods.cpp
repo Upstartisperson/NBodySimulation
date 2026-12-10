@@ -6,14 +6,7 @@
 
 #include "utils.h"
 
-const char* const computeShaderFiles[ComputeShaderCount] = {
-	"shaders/aabb_1.comp", "shaders/aabb_2.comp", "shaders/morton.comp", "shaders/RadixSort/RadixHistogram.comp", 
-	"shaders/RadixSort/RadixTilePrefix.comp", "shaders/RadixSort/RadixDigitPrefix.comp", 
-	"shaders/RadixSort/RadixScatter.comp", "shaders/merge.comp",
-	"shaders/radix_tree_build.comp", "shaders/oct_offsets.comp", "shaders/moments.comp",
-	"shaders/octree.comp", "shaders/center_mass.comp", "shaders/gravity.comp",
-	"shaders/integrate.comp", "shaders/colors.comp", "shaders/bloom.comp", "shaders/tone_map.comp"
-};
+
 
 GLuint createProgram(GLenum type, const std::string& filename) {
 	GLuint shader = compileShaderFile(type, filename);
