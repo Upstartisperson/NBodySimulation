@@ -4,11 +4,18 @@ layout (local_size_x = 256) in;
 #define USE_BUFFER_SIZE
 #define USE_SCAN_DATA
 #define USE_PARTICLE_INPUT
+#define USE_MORTON_INPUT
+#define SCAN_VEC4
 
 #include "../Common/common.glsl"
 #include "../Common/buffers.glsl"
 
 void main() {
-    
+    uint gid = gl_GlobalInvocationID.x;
+    if (gid >= uint(scanData.length())) return;
+
+    // The host scans the reserved capacity, including the final prefix entry.
+    vec4 positionMass = gid < pnum ? pbuffI[mcodes[gid].pId].mPos : vec4(0.0);
+    scanData[gid] = vec4(positionMass.xyz * positionMass.w, positionMass.w);
 }
 

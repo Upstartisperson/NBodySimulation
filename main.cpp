@@ -14,7 +14,7 @@
 #include "ShaderMethods.hpp"
 #include "pipeline_tests.h"
 #include "utils.h"
-//#include "OctBuilder.c"
+#include "Simulation.cpp"
 
 namespace {
 
@@ -31,90 +31,12 @@ GLuint particleInput = 0;
 GLuint activeParticles = InitialParticleCount;
 
 
-
-
-void initializeGpuData(std::vector<Particle> particles) {
-    //AABBWorkgroupSize
-    //pnum = static_cast<int>(particles.size());
-    //GLuint aabbWGnum = (static_cast<GLuint>(pnum) + AABBWorkgroupSize - 1) / AABBWorkgroupSize;
-
-    //uint = aabbPartialNum = (pnum + AABBWorkgroupSize - 1) / AABBWorkgroupSize; //chaeck if need both
-
-    // Main Buffers
-    GLuint pnum = static_cast<GLuint>(particles.size());
-    createBuffer(buffers.bufferSize, sizeof(GLuint), &pnum);
-    createBuffer(buffers.particleBuffers[0], sizeof(Particle) * pnum, particles.data());
-    createBuffer(buffers.particleBuffers[1], sizeof(Particle) * pnum);
-    createBuffer(buffers.aabbBuffer, sizeof(GLuint) * 8);
-    createBuffer(buffers.mortonBuffer[0], sizeof(Mcode) * pnum);
-    createBuffer(buffers.mortonBuffer[1], sizeof(Mcode) * pnum);
-    createBuffer(buffers.inodeBuffer, sizeof(Inode) * (pnum - 1));
-    //createBuffer(buffers.octnodeBuffer, sizeof(Octnode) * calcOctBounds(pnum));
-    createBuffer(buffers.scanDataBuffer, sizeof(GLuint) * pnum);
-    createBuffer(buffers.momentBuffer, sizeof(glm::vec4) * pnum);
-    createBuffer(buffers.momentBuffer, sizeof(glm::vec4) * pnum);
-
-    // AABB scratch buffers
-    //createBuffer(buffers.aabbPartial, sizeof(GLuint) * 8 * pnum); //wrong
-
-    // Radix scratch buffers
-    //createBuffer(buffers.radixHist, sizeof(GLuint) * 256 * aabbWGnum);
-    //createBuffer(buffers.radixTileOffsets, sizeof(GLuint) * 256 * aabbWGnum);
-    //createBuffer(buffers.radixTotals, sizeof(GLuint) * 256);
-    //createBuffer(buffers.radixBases, sizeof(GLuint) * 256);
-
-    glGenVertexArrays(1, &vertexArray);
-    particleInput = 0;
-    bindMainBuffers(buffers, particleInput, 0);
-}
-
 void dispatch(GLuint program, GLuint itemCount = MaxParticles) {
     glUseProgram(program);
     bindMainBuffers(buffers, particleInput, 0);
     glDispatchCompute(std::max(1u, (itemCount + WorkgroupSize - 1) / WorkgroupSize), 1, 1);
     glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT);
 }
-
-void stepFindParticleAabb() {
-    const std::array<GLuint, 8> initialBounds = {
-        0xff800000u, 0xff800000u, 0xff800000u, 0u,
-        0x00800000u, 0x00800000u, 0x00800000u, 0u
-    };
-    glBindBuffer(GL_SHADER_STORAGE_BUFFER, buffers.aabbBuffer);
-    glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof(initialBounds), initialBounds.data());
-
-    glUseProgram(computePrograms[0]);
-    bindMainBuffers(buffers, particleInput, 0);
-    const GLint particleCountLocation = glGetUniformLocation(computePrograms[0], "particleCount");
-    if (particleCountLocation >= 0)
-        glUniform1ui(particleCountLocation, activeParticles);
-    glDispatchCompute(std::max(1u, (activeParticles + WorkgroupSize - 1) / WorkgroupSize), 1, 1);
-    glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
-
-    //test
-
-    
-
-
-}
-
-void stepAssignMortonCodes() { dispatch(computePrograms[1]); }
-void stepSortMortonCodes() { dispatch(computePrograms[2]); }
-void stepMergeParticles() { dispatch(computePrograms[3]); }
-void stepBuildRadixTree() { dispatch(computePrograms[4]); }
-void stepScanOctreeOffsets() { dispatch(computePrograms[5]); }
-void stepScanParticleMoments() { dispatch(computePrograms[6]); }
-void stepConstructOctree() { dispatch(computePrograms[7]); }
-void stepCalculateCenterOfMass() { dispatch(computePrograms[8]); }
-
-void stepSwapParticleBuffers() {
-    particleInput = 1 - particleInput;
-    bindMainBuffers(buffers, particleInput, 0);
-}
-
-void stepCalculateGravity() { dispatch(computePrograms[9]); }
-void stepIntegrateParticles() { dispatch(computePrograms[10]); }
-void stepUpdateParticleColors() { dispatch(computePrograms[11]); }
 
 void renderParticles() {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -170,8 +92,7 @@ int main() {
 #pragma endregion
         
         pointProgram = createGraphicsProgram("shaders/Rendering/points.vert", "shaders/Rendering/points.frag");
-        for (std::size_t i = 0; i < ComputeShaderCount; ++i)
-            computePrograms[i] = createProgram(GL_COMPUTE_SHADER, computeShaderFiles[i]);
+        glGenVertexArrays(1, &vertexArray);
 
         std::vector<Particle> particles(static_cast<std::size_t>(5));
         particles[0] = {{-0.8f, -0.5f, 0.0f}, 1.0f, {}, 0.0f, {}, 0.0f};

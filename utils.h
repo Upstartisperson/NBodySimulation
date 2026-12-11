@@ -9,6 +9,10 @@
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 
+#define WORK_GROUP_SIZE 256u
+#define SCAN_BLOCK_SIZE 1024u
+#define SCAN_MAX_BLOCKS 4096u
+
 struct BufferSize {
 	GLuint pnum;
 	GLuint octnum;
@@ -34,13 +38,13 @@ struct Inode {
 };
 static_assert(sizeof(Inode) == 24); // Sanity check
 
-struct Octnode {
-	UINT32 children[8];	// MAX for no child, compare with id >= 2^31 only msb need to be checked
-	UINT32 mRange[2];	// Range of mcodes in octnode					// Use to calculate COM values using scan on M1 (first moment of mass) and mass of internal nodes 
-	glm::vec3 com;		// center of mass of node						// Used in force calculation
-	float     mass;		// combined mass								// Used in force caluculation
+struct alignas(16) Octnode {
+    glm::vec4 com;     // Center of mass in xyz and total mass in w
+    UINT32 mRange[2];  // Inclusive sorted Morton range
+    UINT32 childBase;  // Offset into the packed child-index buffer
+    UINT32 metadata;   // Bits 0-7: child mask. Bits 8-15: spatial depth.
 };
-static_assert(sizeof(Octnode) == 56); // Sanity check
+static_assert(sizeof(Octnode) == 32);
 
 struct Mcode {      //Acts as a unique identifier for each particle, also serves as leaf node in Radix-tree
     UINT64 code;    // Morton code 63bits long disregard msb
@@ -67,6 +71,8 @@ struct StorageBuffers {
 	GLuint mortonBuffer[2] = {};
 	GLuint inodeBuffer = 0;
 	GLuint octnodeBuffer = 0;
+	GLuint octChildBuffer = 0;
+	GLuint octChildOffsetBuffer = 0;
 	GLuint scanDataBuffer = 0;
 	GLuint momentBuffer = 0;
 
@@ -82,7 +88,7 @@ struct StorageBuffers {
 	GLuint radixBases = 0;
 
 	//
-	//GLuint accelerationBuffer = 0;
+	GLuint accelerationBuffer = 0;
 	//GLuint colorBuffer = 0;
 	//
 	//GLuint lCountsBuffer = 0;

@@ -5,7 +5,7 @@
 
 #include "gl_core_4_3.h"
 
-inline constexpr std::size_t ComputeShaderCount = 19;
+inline constexpr std::size_t ComputeShaderCount = 22;
 
 const char* const computeShaderFiles[ComputeShaderCount] = {
 	"shaders/AABB/aabb_1.comp", "shaders/AABB/aabb_2.comp",																		//[0,1] AABB
@@ -21,6 +21,8 @@ const char* const computeShaderFiles[ComputeShaderCount] = {
 	"shaders/Compaction/CalcPredicate.comp", "shaders/Compaction/Merge.comp", "shaders/Compaction/UpdatePnum.comp",		// [13,14,15] Compaction
 
 	"shaders/OctTreeConstruction/InodeConstruction.comp", "shaders/OctTreeConstruction/CalcInodeEdgeLength.comp", "shaders/OctTreeConstruction/BuildOctTree.comp",		// [16,17,18] Octree Construction
+	"shaders/OctTreeConstruction/InitMoments.comp", "shaders/OctTreeConstruction/CalcOctMass.comp", // [19,20] Octree moments
+	"shaders/Simulation/barnesHutGravity.comp", // [21] Barnes-Hut acceleration
 };
 
 GLuint createProgram(GLenum type, const std::string& filename);

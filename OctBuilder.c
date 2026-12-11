@@ -3,26 +3,19 @@
 #include <array>
 
 #include "utils.h"
-#include "ShaderMethods.hpp"
 
+#include "ShaderMethods.hpp"
+#include "shaders/Common/SSBOBindings.h"
 
 class OctBuilder
 {
 private: 
-
-	static constexpr GLuint AABBWorkgroupSize = 256;
-	static constexpr GLuint workGroupSize = 256;
-	static constexpr GLuint SCAN_BLOCK_SIZE = 1024u;
-	static constexpr GLuint SCAN_MAX_BLOCKS = 4096u;
 
 	struct ScanPrograms {
 		GLuint blocks;
 		GLuint blockSums;
 		GLuint addOffsets;
 	};
-
-	
-
 	
 	GLuint vertexArray = 0;
 	GLuint pInput = 0; // Index of the current input particle buffer (0 or 1)
@@ -32,6 +25,8 @@ private:
 
 	int pnum = 0;
 	int aabbPartialNum = 0;
+	GLuint octnodeCapacity = 1;
+	GLint octreeLinkPassLocation = -1;
 
 public:
 	StorageBuffers buffers;
@@ -42,17 +37,18 @@ public:
 		for (std::size_t i = 0; i < ComputeShaderCount; ++i) {
 			computePrograms[i] = createProgram(GL_COMPUTE_SHADER, computeShaderFiles[i]); //From shaderMethods.hpp
 		}
+		octreeLinkPassLocation = glGetUniformLocation(computePrograms[18], "linkPass");
 		scanUint = { computePrograms[7], computePrograms[8], computePrograms[9]};
 		scanVec4 = { computePrograms[10], computePrograms[11], computePrograms[12]};
 	}
 
-	void init(const std::vector<Particle>& particles) {
+	StorageBuffers init(const std::vector<Particle>& particles) {
 		
 		pnum = static_cast<int>(particles.size());
 		BufferSize bsize = { static_cast<GLuint>(pnum), 0u };
-		GLuint aabbWGnum = (static_cast<GLuint>(pnum) + AABBWorkgroupSize - 1) / AABBWorkgroupSize;
+		GLuint aabbWGnum = (static_cast<GLuint>(pnum) + WORK_GROUP_SIZE - 1) / WORK_GROUP_SIZE;
 		
-		aabbPartialNum = (pnum + AABBWorkgroupSize - 1) / AABBWorkgroupSize; //chaeck if need both
+		aabbPartialNum = (pnum + WORK_GROUP_SIZE - 1) / WORK_GROUP_SIZE; //chaeck if need both
 		
 		// Main Buffers
 		createBuffer(buffers.bufferSize, sizeof(GLuint) * 2, &bsize);
@@ -62,10 +58,16 @@ public:
 		createBuffer(buffers.mortonBuffer[0], sizeof(Mcode) * pnum);
 		createBuffer(buffers.mortonBuffer[1], sizeof(Mcode) * pnum);
 		createBuffer(buffers.inodeBuffer, sizeof(Inode) * (pnum > 1 ? pnum - 1 : 0));
-		createBuffer(buffers.octnodeBuffer, sizeof(Octnode) * calcOctBounds(pnum));
-		createBuffer(buffers.scanDataBuffer, sizeof(glm::vec4) * pnum);
-		createBuffer(buffers.momentBuffer, sizeof(glm::vec4) * pnum);
-		createBuffer(buffers.momentBuffer, sizeof(glm::vec4) * pnum);
+		octnodeCapacity = pnum > 0 ? 2u * static_cast<GLuint>(pnum) - 1u : 1u;
+		createBuffer(buffers.octnodeBuffer, sizeof(Octnode) * octnodeCapacity);
+		const GLuint childCapacity = octnodeCapacity > 1u ? octnodeCapacity - 1u : 1u;
+		createBuffer(buffers.octChildBuffer, sizeof(GLuint) * childCapacity);
+		createBuffer(buffers.octChildOffsetBuffer, sizeof(GLuint) * octnodeCapacity);
+		createBuffer(buffers.scanDataBuffer, sizeof(glm::vec4) * (pnum + 1));
+		createBuffer(buffers.momentBuffer, sizeof(glm::vec4) * (pnum + 1));
+		
+		
+		//createBuffer(buffers.accelerationBuffer, sizeof(glm::vec4) * std::max(1, pnum)); // 
 		
 		createBuffer(buffers.scanScratchBuffer, sizeof(glm::vec4) * (SCAN_MAX_BLOCKS + 1u));
 
@@ -80,13 +82,15 @@ public:
 		
 		bindMainBuffers(buffers, pInput, mInput);
 
+		return buffers;
+
 		// TODO: Calculate acc on each particle and store in particle.acc, use basic [slow] compute shader that runs once to initilize acc
 		// Use that acc for velocity-verlet integration
 	}
 
 	// Returns the relevant buffer to the current step, modifies pbuff to sorted array.
-	// If no step is specified, it will execute all steps and return the octnode buffer.
-	GLuint build(GLuint* pbuff, int step = 7) {
+	// Step 7 returns the moments prefix buffer, and step 8 returns the acceleration buffer.
+	GLuint build(int step = -1) {
 
 
 		buildAABB();	//Tested and working
@@ -120,13 +124,26 @@ public:
 		scanMoments();
 		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
 		if (step == 7) return buffers.momentBuffer;
-
-		
+		if (step == 8) return calculateGravity();
 
 		return 0;
 	}
+	// Computes acceleration from the current tree and its completed moments.
+	GLuint calculateGravity(float theta = 0.5f, float gravityConstant = 1.0f, float softeningSquared = 0.0001f) {
+		if (pnum == 0) return buffers.accelerationBuffer;
+
+		const GLuint program = computePrograms[21];
+		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_ACCELERATION, buffers.accelerationBuffer);
+		glUseProgram(program);
+		glUniform1f(glGetUniformLocation(program, "theta"), theta);
+		glUniform1f(glGetUniformLocation(program, "gravityConstant"), gravityConstant);
+		glUniform1f(glGetUniformLocation(program, "softeningSquared"), softeningSquared);
+		glDispatchCompute((static_cast<GLuint>(pnum) + WORK_GROUP_SIZE - 1u) / WORK_GROUP_SIZE, 1, 1);
+		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
+		return buffers.accelerationBuffer;
+	}
+
 private:
-	
 	void buildAABB() {
 
 		if (pnum == 0) {
@@ -149,7 +166,7 @@ private:
 
 	void buildMorton() {
 		glUseProgram(computePrograms[2]);
-		glDispatchCompute((pnum + workGroupSize - 1) / workGroupSize, 1, 1);		
+		glDispatchCompute((pnum + WORK_GROUP_SIZE - 1) / WORK_GROUP_SIZE, 1, 1);		
 	}
 
 	void sortMorton() {
@@ -206,7 +223,7 @@ private:
 			return;
 		}
 
-		UINT dispatchSize = (pnum + workGroupSize - 1u) / workGroupSize;
+		UINT dispatchSize = (pnum + WORK_GROUP_SIZE - 1u) / WORK_GROUP_SIZE;
 
 		//Calculate Predicates for each particle
 		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_SCAN_DATA, buffers.scanDataBuffer);
@@ -236,7 +253,7 @@ private:
 		if (pnum < 2) return;
 		const GLuint nodeCapacity = static_cast<GLuint>(pnum - 1);
 		glUseProgram(computePrograms[16]);
-		glDispatchCompute((nodeCapacity + workGroupSize - 1u) / workGroupSize, 1, 1);
+		glDispatchCompute((nodeCapacity + WORK_GROUP_SIZE - 1u) / WORK_GROUP_SIZE, 1, 1);
 		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT); // Ensure Inodes are visible to subsequent compute shaders.)
 
 	}
@@ -245,20 +262,45 @@ private:
 		if (pnum < 2) return;
 		const GLuint nodeCapacity = static_cast<GLuint>(pnum - 1);
 		glUseProgram(computePrograms[17]);
-		glDispatchCompute((nodeCapacity + workGroupSize - 1u) / workGroupSize, 1, 1);
+		glDispatchCompute((nodeCapacity + WORK_GROUP_SIZE - 1u) / WORK_GROUP_SIZE, 1, 1);
 		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT); // Ensure Edge Counts are visible to subsequent compute shaders.)
 		exclusiveScanInPlace(buffers.scanDataBuffer, buffers.scanScratchBuffer, nodeCapacity, scanUint);
 		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT); // Ensure Edge Counts are visible to subsequent compute shaders.)
 	}
 
 	void scanMoments() {
-		std::cout << "NOT IMPLEMENTED: scanMoments()\n";
+		if (pnum == 0) return;
+
+		const GLuint prefixCount = static_cast<GLuint>(pnum) + 1u;
+		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_SCAN_DATA, buffers.momentBuffer);
+		glUseProgram(computePrograms[19]);
+		glDispatchCompute((prefixCount + WORK_GROUP_SIZE - 1u) / WORK_GROUP_SIZE, 1, 1);
+		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
+
+		exclusiveScanInPlace(buffers.momentBuffer, buffers.scanScratchBuffer, prefixCount, scanVec4);
+		glUseProgram(computePrograms[20]);
+		glDispatchCompute((octnodeCapacity + WORK_GROUP_SIZE - 1u) / WORK_GROUP_SIZE, 1, 1);
+		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_SCAN_DATA, buffers.scanDataBuffer);
 	}
 
 	void buildOctree() {
 		const GLuint workItems = pnum > 1 ? static_cast<GLuint>(pnum - 1) : 1u;
+		const GLuint groups = (workItems + WORK_GROUP_SIZE - 1u) / WORK_GROUP_SIZE;
+		// The scan covers capacity, so unused entries must contribute zero.
+		glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+		glClearNamedBufferData(buffers.octChildOffsetBuffer, GL_R32UI, GL_RED_INTEGER, GL_UNSIGNED_INT, nullptr);
+		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_OCT_CHILD_OFFSETS, buffers.octChildOffsetBuffer);
+		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_OCT_CHILDREN, buffers.octChildBuffer);
 		glUseProgram(computePrograms[18]);
-		glDispatchCompute((workItems + workGroupSize - 1u) / workGroupSize, 1, 1);
+		glUniform1i(octreeLinkPassLocation, GL_FALSE);
+		glDispatchCompute(groups, 1, 1);
+		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
+
+		exclusiveScanInPlace(buffers.octChildOffsetBuffer, buffers.scanScratchBuffer, octnodeCapacity, scanUint);
+		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_SCAN_DATA, buffers.scanDataBuffer);
+		glUseProgram(computePrograms[18]);
+		glUniform1i(octreeLinkPassLocation, GL_TRUE);
+		glDispatchCompute(groups, 1, 1);
 	}
 	public:
 
@@ -316,57 +358,5 @@ private:
 		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_MORTON_OUTPUT, buffers.mortonBuffer[1 - mInput]);
 	}
 
-	// Calculactes the maximum number of octree nodes that can be created for a given number of particles and depth
-	GLsizeiptr calcOctBounds(int particleCount) {
-		// Maximum occupied cells per level, including depth-21 leaf nodes.
-		UINT64 cellsAtDepth = 1;
-		UINT64 total = 1;
-		for (int depth = 1; depth <= 21; ++depth) {
-			cellsAtDepth = std::min(cellsAtDepth * 8, static_cast<UINT64>(particleCount));
-			total += cellsAtDepth;
-		}
-		return static_cast<GLsizeiptr>(total);
-	}
 };
-
-
-//public:
-//	void init(const std::vector<Particle>& particles);
-//	GLuint build(GLuint &pbuff); // Returns obuff, modifies pbuff to sorted array.
-//
-//private:
-//	void buildAABB();
-//	void buildMorton();
-//	void sortMorton();
-//	void mergeParticles();
-//	void buildRadix();
-//	void calcInodeEdgeLengths();
-//	void scanMoments();
-//	void buildOctree();
-//	void swapbuffers();
-//
-//
-//
-//	void OctBuilder::init(const std::vector<Particle>& particles) {
-//		std::cout << "NOT IMPLEMENTED: init()\n";
-//
-//		std::vector<glm::vec4> colors(static_cast<std::size_t>(MaxParticles), glm::vec4(1.0f, 0.85f, 0.2f, 1.0f));
-//		createBuffer(buffers.particleBuffers[0], sizeof(Particle) * particles.size(), particles.data());
-//		createBuffer(buffers.particleBuffers[1], sizeof(Particle) * particles.size(), particles.data());
-//		createBuffer(buffers.mortonBuffer, sizeof(Mcode) * MaxParticles);
-//		createBuffer(buffers.inodeBuffer, sizeof(Inode) * MaxParticles);
-//		createBuffer(buffers.octnodeBuffer, sizeof(Octnode) * (2 * MaxParticles));
-//		createBuffer(buffers.accelerationBuffer, sizeof(glm::vec4) * MaxParticles);
-//		createBuffer(buffers.colorBuffer, sizeof(glm::vec4) * colors.size(), colors.data());
-//		createBuffer(buffers.aabbBuffer, sizeof(GLuint) * 8);
-//		createBuffer(buffers.momentBuffer, sizeof(glm::vec4) * MaxParticles);
-//		createBuffer(buffers.scanBuffer, sizeof(GLuint) * MaxParticles);
-//
-//		glGenVertexArrays(1, &vertexArray);
-//		particleInput = 0;
-//		bindStorageBuffers(buffers, particleInput);
-//
-//
-//		// Initialize any necessary data structures or buffers here
-//	}
 

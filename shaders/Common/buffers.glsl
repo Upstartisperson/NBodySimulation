@@ -101,6 +101,16 @@ layout(std430, binding = SSBO_OCTNODE)
 buffer OctnodeBuffer { Octnode onodes[]; };
 #endif
 
+#ifdef USE_OCT_CHILD_OFFSETS
+layout(std430, binding = SSBO_OCT_CHILD_OFFSETS)
+buffer OctChildOffsetBuffer { uint octChildOffsets[]; };
+#endif
+
+#ifdef USE_OCT_CHILDREN
+layout(std430, binding = SSBO_OCT_CHILDREN)
+buffer OctChildIndexBuffer { uint octChildIndices[]; };
+#endif
+
 // Particle acceleration
 #ifdef USE_ACCELERATION
 layout(std430, binding = SSBO_ACCELERATION)

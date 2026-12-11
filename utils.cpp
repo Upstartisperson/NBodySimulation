@@ -196,7 +196,7 @@ void bindMainBuffers(const StorageBuffers& buffers, GLuint particleInput, GLuint
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_INODE,              buffers.inodeBuffer);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_OCTNODE,            buffers.octnodeBuffer);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_SCAN_DATA,          buffers.scanDataBuffer);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_MOMENTS,            buffers.momentBuffer);
+    //glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_ACCELERATION,       buffers.accelerationBuffer);
     //glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_AABB_PARTIAL_BUFFER, buffers.aabbPartial);
     //glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_MOMENT_BUFFER, buffers.momentBuffer);
     //glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_SCAN_BUFFER, buffers.scanBuffer);

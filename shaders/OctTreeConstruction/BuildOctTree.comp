@@ -1,77 +1,54 @@
 #version 460
-layout (local_size_x = 256) in;
+layout(local_size_x = 256) in;
 
 #define USE_BUFFER_SIZE
 #define USE_INODE
 #define USE_SCAN_DATA
 #define USE_OCTNODE
+#define USE_OCT_CHILD_OFFSETS
+#define USE_OCT_CHILDREN
 #define USE_MORTON_INPUT
 
 #include "../Common/common.glsl"
 #include "../Common/buffers.glsl"
+#include "OctreeDepth.glsl"
 
-uint childDepth(uint childIndex);
+uniform bool linkPass;
+
 uint octant(uvec2 code, uint depth);
 uint occupiedOctants(uvec2 range, uint depth);
-void writeNode(uint node, uvec2 range, uint occupied);
-void writeChain(uint node, uint firstDepth, uint lastDepth, uvec2 range);
-uint ancestorOctnode(uint radixNode, uint depth, uint rootOffset);
-void attachChain(uint parent, uint start, uint depth, uint endDepth, uint child, uint leafIndex);
+void emitNode(uint index, uint depth, uvec2 range);
+uint ancestorOctnode(uint radixNode, uint depth);
+void buildChild(uint index, uint parent, uint parentDepth, uint depth, uint child, uint leafIndex);
 
 void main() {
-    uint gid = gl_GlobalInvocationID.x;
-    if (pnum < 2u) { // Has less then two particles
-        if (gid == 0u) {
-            onum = pnum; // TODO: Dont think this is true
-            if (pnum == 1u) writeNode(0u, uvec2(0u), 0u);
+    uint i = gl_GlobalInvocationID.x;
+    if (pnum < 2u) {
+        if (i == 0u && !linkPass) {
+            onum = pnum;
+            if (pnum == 1u) emitNode(0u, 0u, uvec2(0u));
         }
         return;
     }
+    if (i >= pnum - 1u) return;
 
-    if (gid >= pnum - 1u) return; // Check if inside of Inode bounds
+    Inode node = inodes[i];
+    uint depth = octreeDepth(node);
+    uint leftDepth = octreeChildDepth(node.lId);
+    uint rightDepth = octreeChildDepth(node.rId);
+    uint leftIndex = 1u + scanData[i];
+    uint rightIndex = leftIndex + uint(leftDepth > depth);
 
-    uint rootOffset = inodes[0].delta / 3u;
-    Inode node = inodes[gid];
-    uint depth = node.delta / 3u;
-    uint leftDepth = childDepth(node.lId);
-    uint rightDepth = childDepth(node.rId);
-    uint leftStart = rootOffset + 1u + scanData[gid];
-    uint rightStart = leftStart + (leftDepth - depth);
-
-    if (gid == 0u) writeChain(0u, 0u, rootOffset, uvec2(0u, pnum - 1u));
-    if (gid == pnum - 2u) onum = rightStart + (rightDepth - depth);
+    if (!linkPass) {
+        // The radix root already covers the full range at its deepest common cell.
+        if (i == 0u) emitNode(0u, depth, uvec2(0u, pnum - 1u));
+        if (i == pnum - 2u) onum = rightIndex + uint(rightDepth > depth);
+    }
     if (leftDepth == depth && rightDepth == depth) return;
 
-    uint parent = ancestorOctnode(gid, depth, rootOffset);
-    attachChain(parent, leftStart, depth, leftDepth, node.lId, node.mRange[0]);
-    attachChain(parent, rightStart, depth, rightDepth, node.rId, node.mRange[1]);
-}
-
-void writeChain(uint node, uint firstDepth, uint lastDepth, uvec2 range) {
-    uvec2 code = mcodes[range.x].code;
-    for (uint depth = firstDepth; depth < lastDepth; ++depth, ++node) {
-        uint slot = octant(code, depth + 1u);
-        writeNode(node, range, 1u << slot);
-        onodes[node].children[slot] = node + 1u;
-    }
-    writeNode(node, range, occupiedOctants(range, lastDepth));
-}
-
-void writeNode(uint node, uvec2 range, uint occupied) {
-    onodes[node].mRange[0] = range.x;
-    onodes[node].mRange[1] = range.y;
-    onodes[node].com = float[3](0.0, 0.0, 0.0);
-    onodes[node].mass = 0.0;
-
-    // Other invocations link occupied slots at chain ends. Clear only empty
-    // slots so initialization and linking write to disjoint locations.
-    for (uint slot = 0u; slot < 8u; ++slot) {
-        if ((occupied & (1u << slot)) == 0u) onodes[node].children[slot] = NO_OCT_CHILD;
-    }
-}
-
-uint childDepth(uint childIndex) {
-    return childIndex == NO_INTERNAL_NODE ? uint(OCTREE_MAX_DEPTH) : inodes[childIndex].delta / 3u;
+    uint parent = linkPass ? ancestorOctnode(i, depth) : 0u;
+    buildChild(leftIndex, parent, depth, leftDepth, node.lId, node.mRange[0]);
+    buildChild(rightIndex, parent, depth, rightDepth, node.rId, node.mRange[1]);
 }
 
 uint octant(uvec2 code, uint depth) {
@@ -92,7 +69,7 @@ uint occupiedOctants(uvec2 range, uint depth) {
         mask |= 1u << slot;
         if (slot == lastOctant) return mask;
 
-        // Keys share the node's prefix, so the next octant is sorted.
+        // Keys share this node's prefix, so the next octants are sorted.
         uint lo = first + 1u;
         uint hi = range.y;
         while (lo < hi) {
@@ -107,33 +84,42 @@ uint occupiedOctants(uvec2 range, uint depth) {
     }
 }
 
-
-
-
-
-uint ancestorOctnode(uint radixNode, uint depth, uint rootOffset) {
-    uint parent = inodes[radixNode].aId;
-    while (parent != NO_INTERNAL_NODE) {
-        uint parentDepth = inodes[parent].delta / 3u;
-        if (parentDepth < depth) {
-            uint start = rootOffset + 1u + scanData[parent];
-            uint leftChild = inodes[parent].lId;
-            if (radixNode != leftChild) start += childDepth(leftChild) - parentDepth;
-            return start + (depth - parentDepth) - 1u;
-        }
-        radixNode = parent;
-        parent = inodes[radixNode].aId;
-    }
-    return rootOffset;
+void emitNode(uint index, uint depth, uvec2 range) {
+    uint mask = occupiedOctants(range, depth);
+    onodes[index] = Octnode(vec4(0.0), range, 0u, mask | (depth << 8u));
+    octChildOffsets[index] = uint(bitCount(mask));
 }
 
-void attachChain(uint parent, uint start, uint depth, uint endDepth, uint child, uint leafIndex) {
-    if (depth == endDepth) return;
+uint ancestorOctnode(uint radixNode, uint depth) {
+    uint parent = inodes[radixNode].aId;
+    // Radix nodes at the same spatial depth belong to the same octnode.
+    while (parent != NO_INTERNAL_NODE) {
+        Inode ancestor = inodes[parent];
+        uint parentDepth = octreeDepth(ancestor);
+        if (parentDepth < depth) {
+            bool afterLeft = radixNode == ancestor.rId && octreeChildDepth(ancestor.lId) > parentDepth;
+            return 1u + scanData[parent] + uint(afterLeft);
+        }
+        radixNode = parent;
+        parent = ancestor.aId;
+    }
+    return 0u;
+}
 
-    uvec2 range = child == NO_INTERNAL_NODE
-        ? uvec2(leafIndex)
-        : uvec2(inodes[child].mRange[0], inodes[child].mRange[1]);
-    uint slot = octant(mcodes[range.x].code, depth + 1u);
-    onodes[parent].children[slot] = start;
-    writeChain(start, depth + 1u, endDepth, range);
+void buildChild(uint index, uint parent, uint parentDepth, uint depth, uint child, uint leafIndex) {
+    if (depth == parentDepth) return;
+
+    if (linkPass) {
+        uint first = child == NO_INTERNAL_NODE ? leafIndex : inodes[child].mRange[0];
+        uint bit = 1u << octant(mcodes[first].code, parentDepth + 1u);
+        uint mask = onodes[parent].metadata & 0xffu;
+        uint rank = uint(bitCount(mask & (bit - 1u)));
+        octChildIndices[octChildOffsets[parent] + rank] = index;
+        onodes[index].childBase = octChildOffsets[index];
+    } else {
+        uvec2 range = child == NO_INTERNAL_NODE
+            ? uvec2(leafIndex)
+            : uvec2(inodes[child].mRange[0], inodes[child].mRange[1]);
+        emitNode(index, depth, range);
+    }
 }

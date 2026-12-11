@@ -13,6 +13,7 @@
 #define SSBO_INODE				6
 #define SSBO_OCTNODE			7
 #define SSBO_SCAN_DATA		    8
+#define SSBO_ACCELERATION       8  // Reuse scan data buffer to store acceleration
 #define SSBO_MOMENTS			9
 	
 //Scan TEMP Buffer //Persistant
@@ -21,8 +22,9 @@
 //scratch Buffer for AABB
 #define SSBO_AABB_PARTIAL		11	
 
-//scratch Buffer 
-#define SSBO_LEFT_EDGE_COUNT
+// Octree construction scratch reuses the radix histogram binding.
+#define SSBO_OCT_CHILD_OFFSETS  11
+#define SSBO_OCT_CHILDREN       15
 
 //scratch Buffers for Morton Sorting
 #define SSBO_RADIX_HIST			11
@@ -31,7 +33,8 @@
 #define SSBO_RADIX_BASES		14
 
 
-//#define SSBO_ACCELERATION     5
+// Gravity runs after sorting and reuses the radix tile-offset binding.
+//#define SSBO_ACCELERATION     12
 //
 //
 //#define SSBO_COLOR            6		//rendering buffer

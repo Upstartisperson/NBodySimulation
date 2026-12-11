@@ -149,9 +149,9 @@
     <ClCompile Include="AABBTest.cpp" />
     <ClCompile Include="gl_core_4_3.c" />
     <ClCompile Include="main.cpp" />
-    <ClCompile Include="OctBuilder.cpp" />
     <ClCompile Include="pipeline_tests.cpp" />
     <ClCompile Include="ShaderMethods.cpp" />
+    <ClCompile Include="Simulation.cpp" />
     <ClCompile Include="Tests.cpp" />
     <ClCompile Include="utils.cpp" />
   </ItemGroup>
@@ -159,6 +159,7 @@
     <ClInclude Include="gl_core_4_3.h" />
     <ClInclude Include="KarrasReference.h" />
     <ClInclude Include="OctBuilder.c" />
+    <ClInclude Include="OctBuilder.h" />
     <ClInclude Include="pipeline_tests.h" />
     <ClInclude Include="ShaderMethods.hpp" />
     <ClInclude Include="shaders\Common\SSBOBindings.h" />

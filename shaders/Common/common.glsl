@@ -1,6 +1,8 @@
 #ifndef COMMON_GLSL
 #define COMMON_GLSL
 
+#define DT 0.02
+
 #include "SSBOBindings.h"
 
 // Particle data
@@ -22,18 +24,11 @@ struct Inode {
 
 // Oct-Tree Node
 struct Octnode {
-    uint children[8];   // Octnode indices, or NO_OCT_CHILD
-    uint mRange[2];     // Inclusive range of sorted Morton-code indices
-    float com[3];       // Scalar layout matches the host's packed glm::vec3
-    float mass;
+    vec4 com;          // Center of mass in xyz and total mass in w
+    uvec2 mRange;      // Inclusive sorted Morton range
+    uint childBase;    // Offset into the packed child-index buffer
+    uint metadata;     // Bits 0-7: child mask. Bits 8-15: spatial depth.
 };
-
-// struct Octnode {
-//  	vec4 com ; 			// Center-Of-Mass [w = mass]
-// 	uint mRange[2];     // Inclusive range of sorted Morton-code indices
-// 	byte children;		// Bit mask representing which child is active [use companion buffer to locate actual octId]
-// 	byte depth; 		// Oct-Depth [adjusted depth, leaf = MAX_DEPTH] use this cut single children Octchains, just connect to the next octnode with multiple children or a leaf node.
-// };
 
 // Morton Code Dat
 struct Mcode {      //Acts as a unique identifier for each particle, also serves as leaf node in Radix-tree
@@ -55,7 +50,6 @@ struct BufferSize {
 
 // The root parent and leaf children have no internal node index.
 const uint NO_INTERNAL_NODE = 0x7fffffffu;
-const uint NO_OCT_CHILD = 0xffffffffu;
 
 bool isequal(Mcode a, Mcode b) {
 	return (a.code.x == b.code.x) && (a.code.y == b.code.y);

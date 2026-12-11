@@ -1,0 +1,87 @@
+#version 460 core
+layout(local_size_x = 256) in;
+
+#define USE_BUFFER_SIZE
+#define USE_PARTICLE_INPUT
+#define USE_MORTON_INPUT
+#define USE_AABB
+#define USE_OCTNODE
+#define USE_OCT_CHILDREN
+#define USE_ACCELERATION
+
+#include "../Common/common.glsl"
+#include "../Common/buffers.glsl"
+#include "gravity.glsl"
+
+uniform float theta = 0.5;
+
+vec3 leafAcceleration(uvec2 range, uint targetIndex, vec3 targetPosition);
+bool canApproximate(Octnode node, uint targetIndex, vec3 displacement, float rootSize);
+
+void main() {
+    uint targetIndex = gl_GlobalInvocationID.x;
+    if (targetIndex >= pnum) return;
+
+    uint particleIndex = mcodes[targetIndex].pId;
+    vec3 targetPosition = pbuffI[particleIndex].mPos.xyz;
+    vec3 acceleration = vec3(0.0);
+    if (onum == 0u) {
+        accBuff[particleIndex] = vec4(0.0);
+        return;
+    }
+
+    vec3 extent = bounds[1].xyz - bounds[0].xyz;
+    float rootSize = max(extent.x, max(extent.y, extent.z));
+
+    // Each open level saves one span for the siblings still to visit.
+    uvec2 pending[OCTREE_MAX_DEPTH];
+    int pendingCount = 0;
+    uint nodeIndex = 0u;
+    for (;;) {
+        Octnode node = onodes[nodeIndex];
+        uint mask = node.metadata & 0xffu;
+        vec3 displacement = node.com.xyz - targetPosition;
+        if (mask == 0u) {
+            acceleration += leafAcceleration(node.mRange, targetIndex, targetPosition);
+        } else if (canApproximate(node, targetIndex, displacement, rootSize)) {
+            acceleration += softenedAcceleration(displacement, node.com.w);
+        } else {
+            uint count = uint(bitCount(mask));
+            if (count > 1u) {
+                pending[pendingCount++] = uvec2(node.childBase + 1u, node.childBase + count);
+            }
+            nodeIndex = octChildIndices[node.childBase];
+            continue;
+        }
+
+        if (pendingCount == 0) break;
+        uvec2 span = pending[pendingCount - 1];
+        nodeIndex = octChildIndices[span.x++];
+        if (span.x == span.y) {
+            --pendingCount;
+        } else {
+            pending[pendingCount - 1] = span;
+        }
+    }
+
+    accBuff[particleIndex] = vec4(acceleration, 0.0);
+}
+
+vec3 leafAcceleration(uvec2 range, uint targetIndex, vec3 targetPosition) {
+    vec3 acceleration = vec3(0.0);
+    for (uint i = range.x; i <= range.y; ++i) {
+        if (i == targetIndex) continue;
+        vec4 source = pbuffI[mcodes[i].pId].mPos;
+        acceleration += softenedAcceleration(source.xyz - targetPosition, source.w);
+    }
+    return acceleration;
+}
+
+bool canApproximate(Octnode node, uint targetIndex, vec3 displacement, float rootSize) {
+    bool containsTarget = targetIndex >= node.mRange.x && targetIndex <= node.mRange.y;
+    if (containsTarget || node.com.w <= 0.0 || theta <= 0.0) return false;
+
+    uint depth = (node.metadata >> 8u) & 0xffu;
+    float size = rootSize * exp2(-float(depth));
+    return size * size < theta * theta * dot(displacement, displacement);
+}

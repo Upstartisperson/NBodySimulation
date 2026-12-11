@@ -1,0 +1,15 @@
+#version 460 core
+layout(local_size_x = 256) in;
+
+#define USE_BUFFER_SIZE
+#define USE_PARTICLE_INPUT
+#define USE_ACCELERATION
+
+#include "../Common/common.glsl"
+#include "../Common/buffers.glsl"
+
+void main() {
+    uint gid = gl_GlobalInvocationID.x;
+    if (gid >= pnum) return;
+    pbuffI[gid].acc = accBuff[gid];
+}

@@ -7,18 +7,15 @@ layout(local_size_x = 256) in;
 
 #include "../Common/common.glsl"
 #include "../Common/buffers.glsl"
-
-uint childOctreeDepth(uint childIndex) {
-    if (childIndex == NO_INTERNAL_NODE) return uint(OCTREE_MAX_DEPTH);
-    return inodes[childIndex].delta / 3u;
-}
+#include "OctreeDepth.glsl"
 
 void main() {
     uint nodeIndex = gl_GlobalInvocationID.x;
     if (pnum < 2u || nodeIndex >= pnum - 1u) return;
 
-    uint parentDepth = inodes[nodeIndex].delta / 3u;
-    uint leftLength = childOctreeDepth(inodes[nodeIndex].lId) - parentDepth;
-    uint rightLength = childOctreeDepth(inodes[nodeIndex].rId) - parentDepth;
-    scanData[nodeIndex] = leftLength + rightLength;
+    Inode node = inodes[nodeIndex];
+    uint depth = octreeDepth(node);
+    // Emit a single endpoint for each edge that crosses an octree level.
+    scanData[nodeIndex] = uint(octreeChildDepth(node.lId) > depth)
+                        + uint(octreeChildDepth(node.rId) > depth);
 }

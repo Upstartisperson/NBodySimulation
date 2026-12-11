@@ -1,0 +1,25 @@
+#version 460 core
+layout(local_size_x = 256) in;
+
+#define USE_BUFFER_SIZE
+#define USE_PARTICLE_INPUT
+#define USE_ACCELERATION
+
+#include "../Common/common.glsl"
+#include "../Common/buffers.glsl"
+
+uniform float dt = 0.02;
+
+void main() {
+    uint gid = gl_GlobalInvocationID.x;
+    if (gid >= pnum) return;
+
+    Particle body = pbuffI[gid];
+    vec3 acc = accBuff[gid].xyz;
+
+    body.mPos.xyz += body.eVel.xyz * dt + 0.5 * body.acc.xyz * dt * dt;
+    body.eVel += 0.5 * (acc + body.acc.xyz) * dt;
+    body.acc.xyz = acc;
+
+    pbuffI[gid] = body;
+}

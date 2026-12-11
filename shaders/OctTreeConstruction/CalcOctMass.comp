@@ -1,0 +1,30 @@
+#version 460
+layout (local_size_x = 256) in;
+
+#define USE_BUFFER_SIZE
+#define USE_SCAN_DATA
+#define USE_OCTNODE
+#define USE_PARTICLE_INPUT
+#define USE_MORTON_INPUT
+#define SCAN_VEC4
+
+#include "../Common/common.glsl"
+#include "../Common/buffers.glsl"
+
+void main() {
+    uint gid = gl_GlobalInvocationID.x;
+    if (gid >= onum) return;
+
+    uvec2 range = onodes[gid].mRange;
+    vec4 total = vec4(0.0);
+    // Short ranges can lose precision when subtracting large running totals.
+    if (range.y - range.x < 8u) {
+        for (uint i = range.x; i <= range.y; ++i) {
+            vec4 positionMass = pbuffI[mcodes[i].pId].mPos;
+            total += vec4(positionMass.xyz * positionMass.w, positionMass.w);
+        }
+    } else {
+        total = scanData[range.y + 1u] - scanData[range.x];
+    }
+    onodes[gid].com = total.w > 0.0 ? vec4(total.xyz / total.w, total.w) : vec4(0.0);
+}

@@ -12,6 +12,8 @@ uint spread10(uint v);
 uvec2 mortonEncode63(uvec3 q);
 uvec2 calcMorton(vec3 pos);
 
+#define MAX_VAL 2097151.0
+
 
 void main() {
     uint gid = gl_GlobalInvocationID.x;
@@ -21,9 +23,15 @@ void main() {
 }
 
 uvec2 calcMorton(vec3 pos) {
+
     
-    vec3 normalized = clamp((pos - bounds[0].xyz) / (bounds[1].xyz - bounds[0].xyz), 0.0, 1.0);
-    uvec3 q = uvec3(floor(normalized * ((1 << 21) - 1)));
+    vec3 scale = MAX_VAL / (bounds[1].xyz - bounds[0].xyz);
+    uvec3 q = uvec3(floor(clamp((pos - bounds[0].xyz) * scale, 0.0f, MAX_VAL)));
+    
+    //vec3 normalized = clamp((pos - bounds[0].xyz) / (bounds[1].xyz - bounds[0].xyz), 0.0f, 1.0f);
+    //uvec3 q2 = uvec3(floor(normalized * ((1 << 21) - 1)));
+
+    //if (q1 != q2) return mortonEncode63(uvec3(0));
     return mortonEncode63(q);
     
     // dvec3 min = dvec3(bounds[0].xyz);

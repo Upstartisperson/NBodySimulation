@@ -1,0 +1,24 @@
+#version 460
+layout (local_size_x = 256) in;
+
+#define USE_BUFFER_SIZE
+#define USE_PARTICLE_INPUT
+#define USE_ACCELERATION
+
+#include "../Common/common.glsl"
+#include "../Common/buffers.glsl"
+#include "gravity.glsl"
+
+void main() {
+    uint gid = gl_GlobalInvocationID.x;
+    if (gid >= pnum) return;
+
+    vec3 targetPosition = pbuffI[gid].mPos.xyz;
+    vec3 acceleration = vec3(0.0);
+    for (uint i = 0u; i < pnum; ++i) {
+        if (i == gid) continue;
+        vec4 source = pbuffI[i].mPos;
+        acceleration += softenedAcceleration(source.xyz - targetPosition, source.w);
+    }
+    accBuff[gid] = vec4(acceleration, 0.0);
+}

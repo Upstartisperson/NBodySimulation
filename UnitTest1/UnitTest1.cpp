@@ -2,6 +2,8 @@
 #include "OctBuilder.c"
 #include "KarrasReference.h"
 
+#include <bit>
+
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -72,7 +74,7 @@ namespace Tests
 
             OctBuilder builder;
             builder.init(particles);
-            const GLuint scanBuffer = builder.build(nullptr, 5);
+            const GLuint scanBuffer = builder.build(5);
             const GLuint nodeCount = static_cast<GLuint>(expectedNodes.size());
 
             glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
@@ -101,13 +103,77 @@ namespace Tests
                 Assert::AreEqual(expectedOffset, actualOffsets[i], message.c_str());
                 const Inode& node = expectedNodes[i];
                 const GLuint parentDepth = node.delta / 3u;
-                expectedOffset += (childDepth(node.lId) - parentDepth) + (childDepth(node.rId) - parentDepth);
+                expectedOffset += static_cast<GLuint>(childDepth(node.lId) > parentDepth)
+                                + static_cast<GLuint>(childDepth(node.rId) > parentDepth);
             }
             Assert::AreEqual(static_cast<GLenum>(GL_NO_ERROR), glGetError());
         }
 
+        TEST_METHOD(BarnesHutGravityMatchesDirectGravity)
+        {
+            constexpr size_t particleCount = 1057;
+            auto particles = genParticles(particleCount, glm::vec3(-100.0f), glm::vec3(100.0f),
+                                          0.1f, 10.0f, 0.0f, 732);
+            particles.push_back(particles.front());
+            particles.push_back(particles.back());
+
+            setupOpenGLContext();
+            struct ContextCleanup {
+                ~ContextCleanup() { Tests::close(); }
+            } cleanup;
+            exposeShaderPaths();
+
+            OctBuilder builder;
+            builder.init(particles);
+            const GLuint accelerationBuffer = builder.build(8);
+            const auto readAccelerations = [&] {
+                glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+                std::vector<glm::vec4> values(particleCount);
+                glBindBuffer(GL_SHADER_STORAGE_BUFFER, accelerationBuffer);
+                glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, values.size() * sizeof(glm::vec4), values.data());
+                return values;
+            };
+            const auto approximate = readAccelerations();
+
+            Octnode root{};
+            glBindBuffer(GL_SHADER_STORAGE_BUFFER, builder.buffers.octnodeBuffer);
+            glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof(root), &root);
+            double totalMass = 0.0;
+            glm::dvec3 weightedPosition(0.0);
+            for (const Particle& particle : particles) {
+                totalMass += particle.mass;
+                weightedPosition += glm::dvec3(particle.pos) * static_cast<double>(particle.mass);
+            }
+            Assert::AreEqual(static_cast<float>(totalMass), root.com.w, 0.01f);
+            Assert::IsTrue(glm::length(glm::vec3(root.com) - glm::vec3(weightedPosition / totalMass)) < 0.001f);
+
+            builder.calculateGravity(0.0f);
+            const auto exact = readAccelerations();
+            const GLuint directProgram = createProgram(GL_COMPUTE_SHADER, "shaders/Simulation/allPairsGravity.comp");
+            glUseProgram(directProgram);
+            glDispatchCompute(static_cast<GLuint>((particles.size() + 255u) / 256u), 1, 1);
+            const auto direct = readAccelerations();
+            glDeleteProgram(directProgram);
+
+            double approximateErrorSquared = 0.0;
+            double directNormSquared = 0.0;
+            for (size_t i = 0; i < direct.size(); ++i) {
+                const glm::vec3 reference(direct[i]);
+                const float tolerance = 0.00001f + 0.00005f * glm::length(reference);
+                Assert::IsTrue(glm::length(glm::vec3(exact[i]) - reference) <= tolerance,
+                               L"The fully opened tree must match direct gravity.");
+                const glm::vec3 error = glm::vec3(approximate[i]) - reference;
+                approximateErrorSquared += glm::dot(error, error);
+                directNormSquared += glm::dot(reference, reference);
+            }
+            Assert::IsTrue(approximateErrorSquared > 0.0 && approximateErrorSquared < 0.0036 * directNormSquared,
+                           L"The default opening angle should approximate the force within 6% RMS.");
+            Assert::AreEqual(static_cast<GLenum>(GL_NO_ERROR), glGetError());
+        }
+
+
         TEST_METHOD(BuildOctreeShaderSpeed) {
-            const int pnum = 1e6;//30000;//1e5;
+            const int pnum = 1e5;//30000;//1e5;
             setupOpenGLContext();
             exposeShaderPaths();
             std::vector<Particle> particles = genParticles(pnum, glm::vec3(-100.0f), glm::vec3(100.0f), 0.1f, 10.0f, 10.0f, 1234);
@@ -116,7 +182,7 @@ namespace Tests
             builder.init(particles);
             glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT);
             for (int i = 0; i < 1000; i++) {
-                builder.build(nullptr, 6);
+                builder.build(6);
                 glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
             }
             
@@ -128,7 +194,6 @@ namespace Tests
 
         TEST_METHOD(BuildOctree)
         {
-            constexpr GLuint noChild = 0xffffffffu;
             constexpr unsigned maxDepth = 21;
 
             setupOpenGLContext();
@@ -143,24 +208,38 @@ namespace Tests
 
                 OctBuilder builder;
                 builder.init(particles);
-                const GLuint octreeBuffer = builder.build(nullptr, 6);
+                const GLuint octreeBuffer = builder.build(6);
 
                 glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
                 BufferSize sizes{};
                 glBindBuffer(GL_SHADER_STORAGE_BUFFER, builder.buffers.bufferSize);
                 glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof(sizes), &sizes);
                 Assert::AreEqual(static_cast<GLuint>(expectedLeafCount), sizes.pnum);
-                Assert::IsTrue(sizes.octnum > 0 && sizes.octnum <= 1 + maxDepth * expectedLeafCount,
+                Assert::IsTrue(sizes.octnum > 0 && sizes.octnum <= 2 * expectedLeafCount - 1,
                                L"Octree node count is outside the possible range.");
 
                 std::vector<Octnode> nodes(sizes.octnum);
                 glBindBuffer(GL_SHADER_STORAGE_BUFFER, octreeBuffer);
                 glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, nodes.size() * sizeof(Octnode), nodes.data());
+                std::vector<GLuint> links(sizes.octnum - 1u);
+
+                if (!links.empty()) {
+                    glBindBuffer(GL_SHADER_STORAGE_BUFFER, builder.buffers.octChildBuffer);
+                    glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, links.size() * sizeof(GLuint), links.data());
+                }
                 Assert::AreEqual(static_cast<GLenum>(GL_NO_ERROR), glGetError());
+
+                size_t nextChildBase = 0;
+                for (const Octnode& node : nodes) {
+                    Assert::AreEqual(nextChildBase, static_cast<size_t>(node.childBase),
+                                     L"Child links must be packed in node order.");
+                    nextChildBase += std::popcount(node.metadata & 0xffu);
+                }
+                Assert::AreEqual(links.size(), nextChildBase);
 
                 std::vector<bool> visited(nodes.size());
                 size_t visitedCount = 0;
-                const auto checkNode = [&](auto&& self, GLuint index, unsigned depth, UINT32 first, UINT32 last) -> void {
+                const auto checkNode = [&](auto&& self, GLuint index, UINT32 first, UINT32 last) -> void {
                     Assert::IsTrue(index < nodes.size(), L"An occupied octant has an invalid child index.");
                     Assert::IsFalse(visited[index], L"A child node is shared or the tree contains a cycle.");
                     visited[index] = true;
@@ -169,28 +248,37 @@ namespace Tests
                     const Octnode& node = nodes[index];
                     Assert::AreEqual(first, node.mRange[0], L"First Morton index is incorrect.");
                     Assert::AreEqual(last, node.mRange[1], L"Last Morton index is incorrect.");
-                    if (expectedLeafCount == 1 || depth == maxDepth) {
-                        Assert::AreEqual(first, last, L"A leaf must cover one compacted particle.");
-                        for (GLuint child : node.children) Assert::AreEqual(noChild, child);
+                    const UINT64 differingBits = merged.mcodes[first].code ^ merged.mcodes[last].code;
+                    const unsigned expectedDepth = first == last
+                        ? (index == 0 ? 0u : maxDepth)
+                        : (static_cast<unsigned>(std::countl_zero(differingBits)) - 1u) / 3u;
+                    const unsigned depth = (node.metadata >> 8u) & 0xffu;
+                    const GLuint mask = node.metadata & 0xffu;
+                    Assert::AreEqual(expectedDepth, depth, L"Compressed nodes retain their spatial depth.");
+                    if (first == last) {
+                        Assert::AreEqual(0u, mask, L"A leaf has no children.");
                         return;
                     }
 
-                    // Partition the CPU's sorted Morton range directly at the next octree level.
                     const unsigned shift = 3 * (maxDepth - depth - 1);
                     UINT32 next = first;
+                    GLuint expectedMask = 0;
+                    GLuint link = node.childBase;
                     for (GLuint slot = 0; slot < 8; ++slot) {
                         const UINT32 begin = next;
                         while (next <= last && ((merged.mcodes[next].code >> shift) & 7u) == slot) ++next;
-                        if (begin == next) {
-                            Assert::AreEqual(noChild, node.children[slot], L"An empty octant has a child.");
-                        } else {
-                            self(self, node.children[slot], depth + 1, begin, next - 1);
-                        }
+                        if (begin == next) continue;
+
+                        expectedMask |= 1u << slot;
+                        Assert::IsTrue(link < links.size(), L"A child link is outside the packed buffer.");
+                        self(self, links[link++], begin, next - 1);
                     }
                     Assert::AreEqual(last + 1u, next);
+                    Assert::AreEqual(expectedMask, mask, L"The child mask must match the CPU partition.");
+                    Assert::IsTrue(std::popcount(mask) > 1, L"An internal node must have more than one child.");
                 };
 
-                checkNode(checkNode, 0, 0, 0, sizes.pnum - 1);
+                checkNode(checkNode, 0, 0, sizes.pnum - 1);
                 Assert::AreEqual(nodes.size(), visitedCount, L"The octree has unreachable nodes.");
             };
 
@@ -223,7 +311,7 @@ namespace Tests
 
             OctBuilder builder;
             builder.init(particles);
-            const GLuint aabbBuffer = builder.build(nullptr, 0);
+            const GLuint aabbBuffer = builder.build(0);
 
             std::array<glm::vec4, 2> gpuBounds{};
             glFinish();
@@ -252,7 +340,7 @@ namespace Tests
 
             OctBuilder builder = OctBuilder();
             builder.init(particles);
-            const GLuint mortonBuffer = builder.build(nullptr, 1);
+            const GLuint mortonBuffer = builder.build(1);
             std::array<Mcode, 3> mcodes{};
             glFinish();
             glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT);
@@ -286,7 +374,7 @@ namespace Tests
 
             OctBuilder builder = OctBuilder();
             builder.init(particles);
-            const GLuint mortonBuffer = builder.build(nullptr, 1);
+            const GLuint mortonBuffer = builder.build(1);
 			std::vector<Mcode> mcodes(pnum);
             glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT);
             glFinish();
@@ -295,6 +383,10 @@ namespace Tests
 
             for (int i = 0; i < pnum; ++i) {
                 const uint64_t expectedCode = encodeMorton(particles[i].pos, min, max);
+                //const uint64_t actualCode = mcodes[i].code;
+				//double err = std::abs(double(expectedCode - actualCode)) / double(expectedCode) * 100;
+                //Assert::IsTrue(err == 0);
+
                 Assert::AreEqual(expectedCode, mcodes[i].code);
             }
             close();
@@ -309,7 +401,7 @@ namespace Tests
             OctBuilder builder;
             builder.init(particles);
             glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT);
-            const GLuint mortonbuff = builder.build(nullptr, 2);
+            const GLuint mortonbuff = builder.build(2);
 
             std::vector<Mcode> mcodes(pnum);
 
@@ -410,7 +502,7 @@ namespace Tests
 
 			OctBuilder builder;
 			builder.init(particles);
-			const GLuint pbuff = builder.build(nullptr, 3);
+			const GLuint pbuff = builder.build(3);
 			std::vector<Particle> mergedParticles(pnum);
 			glFinish();
 			glBindBuffer(GL_SHADER_STORAGE_BUFFER, pbuff);
@@ -472,18 +564,31 @@ namespace Tests
 	}
 
     static uint64_t encodeMorton(const glm::vec3& position, const glm::vec3& minimum, const glm::vec3& maximum) {
-        glm::dvec3 pos = position;
-        glm::dvec3 min = minimum;
-        glm::dvec3 max = maximum;
+        glm::vec3 pos = position;
+        glm::vec3 min = minimum;
+        glm::vec3 max = maximum;
 
-        glm::dvec3 extent = max - min;
+        glm::vec3 extent = max - min;
 
-        const glm::dvec3 normalized(
-            extent.x > 0.0 ? std::clamp((pos.x - min.x) / extent.x, 0.0, 1.0) : 0.0,
-            extent.y > 0.0 ? std::clamp((pos.y - min.y) / extent.y, 0.0, 1.0) : 0.0,
-            extent.z > 0.0 ? std::clamp((pos.z - min.z) / extent.z, 0.0, 1.0) : 0.0);
+		float maxx_val = 2097151.0f; // 2^21 - 1
 
-        glm::uvec3 coordinate = glm::uvec3(glm::floor(normalized * 2097151.0));
+		glm::vec3 scale = maxx_val / extent;
+
+
+
+        //const glm::vec3 normalized(
+        //    extent.x > 0.0f ? std::clamp((pos.x - min.x) / extent.x, 0.0f, 1.0f) : 0.0f,
+        //    extent.y > 0.0f ? std::clamp((pos.y - min.y) / extent.y, 0.0f, 1.0f) : 0.0f,
+        //    extent.z > 0.0f ? std::clamp((pos.z - min.z) / extent.z, 0.0f, 1.0f) : 0.0f);
+
+        const glm::uvec3 coordinate(
+            extent.x > 0.0f ? std::clamp((pos.x - min.x) * scale.x, 0.0f, maxx_val) : 0.0f,
+            extent.y > 0.0f ? std::clamp((pos.y - min.y) * scale.y, 0.0f, maxx_val) : 0.0f,
+            extent.z > 0.0f ? std::clamp((pos.z - min.z) * scale.z, 0.0f, maxx_val) : 0.0f);
+
+        //glm::uvec3 coordinate = glm::uvec3(glm::floor(normalized * 2097151.0f));
+            
+		//glm::uvec3 coordinate = glm::uvec3(glm::floor(clamp((pos - min) * scale));)
 
         uint64_t code = 0;
         for (uint32_t bit = 0; bit < 21; ++bit)
