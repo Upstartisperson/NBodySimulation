@@ -49,7 +49,7 @@ public:
 	void init(const std::vector<Particle>& particles) {
 		
 		pnum = static_cast<int>(particles.size());
-		BufferSize bsize = { static_cast<GLuint>(pnum), static_cast<GLuint>(calcOctBounds(pnum)) };
+		BufferSize bsize = { static_cast<GLuint>(pnum), 0u };
 		GLuint aabbWGnum = (static_cast<GLuint>(pnum) + AABBWorkgroupSize - 1) / AABBWorkgroupSize;
 		
 		aabbPartialNum = (pnum + AABBWorkgroupSize - 1) / AABBWorkgroupSize; //chaeck if need both
@@ -108,18 +108,20 @@ public:
 		buildRadix();
 		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
 		if (step == 4) return buffers.inodeBuffer;
-
-		calcInodeEdgeLengths();
+		
+		calcOctOffsets();
 		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
 		if (step == 5) return buffers.scanDataBuffer;
 
-		scanMoments();
-		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
-		if (step == 6) return buffers.momentBuffer;
-
 		buildOctree();
 		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
-		if (step == 7) return buffers.octnodeBuffer;
+		if (step == 6) return buffers.octnodeBuffer;
+
+		scanMoments();
+		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
+		if (step == 7) return buffers.momentBuffer;
+
+		
 
 		return 0;
 	}
@@ -233,15 +235,20 @@ private:
 	void buildRadix() {
 		if (pnum < 2) return;
 		const GLuint nodeCapacity = static_cast<GLuint>(pnum - 1);
-		glUseProgram(computePrograms[17]);
+		glUseProgram(computePrograms[16]);
 		glDispatchCompute((nodeCapacity + workGroupSize - 1u) / workGroupSize, 1, 1);
+		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT); // Ensure Inodes are visible to subsequent compute shaders.)
+
 	}
 
-	void calcInodeEdgeLengths() {
+	void calcOctOffsets() {
 		if (pnum < 2) return;
 		const GLuint nodeCapacity = static_cast<GLuint>(pnum - 1);
-		glUseProgram(computePrograms[18]);
+		glUseProgram(computePrograms[17]);
 		glDispatchCompute((nodeCapacity + workGroupSize - 1u) / workGroupSize, 1, 1);
+		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT); // Ensure Edge Counts are visible to subsequent compute shaders.)
+		exclusiveScanInPlace(buffers.scanDataBuffer, buffers.scanScratchBuffer, nodeCapacity, scanUint);
+		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT); // Ensure Edge Counts are visible to subsequent compute shaders.)
 	}
 
 	void scanMoments() {
@@ -249,7 +256,9 @@ private:
 	}
 
 	void buildOctree() {
-		std::cout << "NOT IMPLEMENTED: buildOctree()\n";
+		const GLuint workItems = pnum > 1 ? static_cast<GLuint>(pnum - 1) : 1u;
+		glUseProgram(computePrograms[18]);
+		glDispatchCompute((workItems + workGroupSize - 1u) / workGroupSize, 1, 1);
 	}
 	public:
 
@@ -308,14 +317,15 @@ private:
 	}
 
 	// Calculactes the maximum number of octree nodes that can be created for a given number of particles and depth
-	int calcOctBounds(int pnum, int depth = 21) {
-		int sum = 1;
-		for (int i = 1; i < depth; i++)
-		{
-			int a = static_cast<int>(pow(8, i));
-			sum += (a > pnum) ? pnum : a;
+	GLsizeiptr calcOctBounds(int particleCount) {
+		// Maximum occupied cells per level, including depth-21 leaf nodes.
+		UINT64 cellsAtDepth = 1;
+		UINT64 total = 1;
+		for (int depth = 1; depth <= 21; ++depth) {
+			cellsAtDepth = std::min(cellsAtDepth * 8, static_cast<UINT64>(particleCount));
+			total += cellsAtDepth;
 		}
-		return sum;
+		return static_cast<GLsizeiptr>(total);
 	}
 };
 

@@ -48,3 +48,43 @@ TEST// Step six: use compute shader to calculate [octOffset] with exclusive para
 // Step three: use frag shader to sample pColBuff for each particle and output the color to the framebuffer (using vertexid to index into pColBuff), use unclamped HDR colors
 // Step four: use frag shader to apply bloom effect to the framebuffer (using a gaussian blur kernel) to simulate light scattering and glow around the particles, use unclamped HDR colors
 // Step five: use frag shader to apply tone mapping to the framebuffer (using a filmic tone mapping curve) to convert the unclamped HDR colors to LDR colors for display on the screen, use unclamped HDR colors
+
+
+void main() {
+    uint gid = gl_GlobalInvocationID.x;
+    
+    if (gid > (pnum -1 )) return;
+	Inode inode = inodes[0];
+    uint rootOffset = (inode.delta !=0 ) ? inodes[0].delta / 3 : 0;
+    
+    if (gid == 0) {
+        
+        for(int k = 0, k < rootOffset; k++) {
+            onodes[k].children[getOctChild(inode)]
+        }
+
+    }
+
+}
+
+uint getOctChild(Inode, depth) {
+    uvec2 prefix = mcodes[inode.mRange[0]];
+    uint shift = MAX_MORTON_BITS - depth * 3;
+
+    if (shift == 0u) return prefix.x & 0x07u;
+    if (shift >= 32u) return (prefix.y >> (shift - 32u)) & 0x07u;
+
+    return ((prefix.x >> shift) | (prefix.y << (32u - shift))) & 0x07u
+}
+
+
+// uvec2 shiftMcode(Mcode mcode, uint shift) {
+//     uint shift = MAX_MORTON_BITS - shift
+
+//     uvec2 prefix = mcodes[inode.mRange[0]].code;
+
+//     if (shift == 0u) return prefix;
+//     if (shift >= 32u) return uvec2(prefix.y >> (shift - 32u), 0u);
+
+//     return uvec2((prefix.x >> shift) | (prefix.y << (32u - shift)), prefix.y >> shift);
+// }

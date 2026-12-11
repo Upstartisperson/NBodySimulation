@@ -49,6 +49,164 @@ namespace Tests
         }
         
 		
+
+        TEST_METHOD(BuildRadixInodesAndScanOctreeOffsets)
+        {
+            const size_t particleCount = 2049;
+            auto particles = genParticles(particleCount, glm::vec3(-100.0f), glm::vec3(100.0f),
+                                          0.1f, 10.0f, 10.0f, 1234);
+            particles.push_back(particles.front());
+            particles.push_back(particles[particleCount / 2]);
+            particles.push_back(particles[particleCount - 1]);
+
+            const CpuMergeResult merged = sortAndMergeParticlesCPU(particles);
+            const std::vector<Inode> expectedNodes = KarrasReference::build(merged.mcodes);
+            Assert::AreEqual(particleCount, merged.mcodes.size());
+            Assert::IsTrue(KarrasReference::validate(expectedNodes, merged.mcodes.size()));
+
+            setupOpenGLContext();
+            struct ContextCleanup {
+                ~ContextCleanup() { Tests::close(); }
+            } cleanup;
+            exposeShaderPaths();
+
+            OctBuilder builder;
+            builder.init(particles);
+            const GLuint scanBuffer = builder.build(nullptr, 5);
+            const GLuint nodeCount = static_cast<GLuint>(expectedNodes.size());
+
+            glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+            BufferSize sizes{};
+            glBindBuffer(GL_SHADER_STORAGE_BUFFER, builder.buffers.bufferSize);
+            glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof(sizes), &sizes);
+            Assert::AreEqual(static_cast<GLuint>(merged.mcodes.size()), sizes.pnum);
+
+            std::vector<Inode> actualNodes(nodeCount);
+            glBindBuffer(GL_SHADER_STORAGE_BUFFER, builder.buffers.inodeBuffer);
+            glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, actualNodes.size() * sizeof(Inode), actualNodes.data());
+            Assert::IsTrue(KarrasReference::equal(actualNodes, expectedNodes),
+                           L"GPU radix nodes differ from the CPU reference.");
+
+            glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+            std::vector<GLuint> actualOffsets(nodeCount);
+            glBindBuffer(GL_SHADER_STORAGE_BUFFER, scanBuffer);
+            glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, actualOffsets.size() * sizeof(GLuint), actualOffsets.data());
+
+            const auto childDepth = [&](UINT32 childIndex) {
+                return childIndex == KarrasReference::NoInternalNode ? 21u : expectedNodes[childIndex].delta / 3u;
+            };
+            GLuint expectedOffset = 0;
+            for (size_t i = 0; i < expectedNodes.size(); ++i) {
+                const std::wstring message = L"Exclusive octree offset for internal node " + std::to_wstring(i);
+                Assert::AreEqual(expectedOffset, actualOffsets[i], message.c_str());
+                const Inode& node = expectedNodes[i];
+                const GLuint parentDepth = node.delta / 3u;
+                expectedOffset += (childDepth(node.lId) - parentDepth) + (childDepth(node.rId) - parentDepth);
+            }
+            Assert::AreEqual(static_cast<GLenum>(GL_NO_ERROR), glGetError());
+        }
+
+        TEST_METHOD(BuildOctreeShaderSpeed) {
+            const int pnum = 1e6;//30000;//1e5;
+            setupOpenGLContext();
+            exposeShaderPaths();
+            std::vector<Particle> particles = genParticles(pnum, glm::vec3(-100.0f), glm::vec3(100.0f), 0.1f, 10.0f, 10.0f, 1234);
+
+            OctBuilder builder;
+            builder.init(particles);
+            glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT);
+            for (int i = 0; i < 1000; i++) {
+                builder.build(nullptr, 6);
+                glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
+            }
+            
+            glFinish();
+            Assert::IsTrue(TRUE);
+            close();
+        }
+
+
+        TEST_METHOD(BuildOctree)
+        {
+            constexpr GLuint noChild = 0xffffffffu;
+            constexpr unsigned maxDepth = 21;
+
+            setupOpenGLContext();
+            struct ContextCleanup {
+                ~ContextCleanup() { Tests::close(); }
+            } cleanup;
+            exposeShaderPaths();
+
+            const auto checkTree = [&](const std::vector<Particle>& particles, size_t expectedLeafCount) {
+                const CpuMergeResult merged = sortAndMergeParticlesCPU(particles);
+                Assert::AreEqual(expectedLeafCount, merged.mcodes.size());
+
+                OctBuilder builder;
+                builder.init(particles);
+                const GLuint octreeBuffer = builder.build(nullptr, 6);
+
+                glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+                BufferSize sizes{};
+                glBindBuffer(GL_SHADER_STORAGE_BUFFER, builder.buffers.bufferSize);
+                glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof(sizes), &sizes);
+                Assert::AreEqual(static_cast<GLuint>(expectedLeafCount), sizes.pnum);
+                Assert::IsTrue(sizes.octnum > 0 && sizes.octnum <= 1 + maxDepth * expectedLeafCount,
+                               L"Octree node count is outside the possible range.");
+
+                std::vector<Octnode> nodes(sizes.octnum);
+                glBindBuffer(GL_SHADER_STORAGE_BUFFER, octreeBuffer);
+                glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, nodes.size() * sizeof(Octnode), nodes.data());
+                Assert::AreEqual(static_cast<GLenum>(GL_NO_ERROR), glGetError());
+
+                std::vector<bool> visited(nodes.size());
+                size_t visitedCount = 0;
+                const auto checkNode = [&](auto&& self, GLuint index, unsigned depth, UINT32 first, UINT32 last) -> void {
+                    Assert::IsTrue(index < nodes.size(), L"An occupied octant has an invalid child index.");
+                    Assert::IsFalse(visited[index], L"A child node is shared or the tree contains a cycle.");
+                    visited[index] = true;
+                    ++visitedCount;
+
+                    const Octnode& node = nodes[index];
+                    Assert::AreEqual(first, node.mRange[0], L"First Morton index is incorrect.");
+                    Assert::AreEqual(last, node.mRange[1], L"Last Morton index is incorrect.");
+                    if (expectedLeafCount == 1 || depth == maxDepth) {
+                        Assert::AreEqual(first, last, L"A leaf must cover one compacted particle.");
+                        for (GLuint child : node.children) Assert::AreEqual(noChild, child);
+                        return;
+                    }
+
+                    // Partition the CPU's sorted Morton range directly at the next octree level.
+                    const unsigned shift = 3 * (maxDepth - depth - 1);
+                    UINT32 next = first;
+                    for (GLuint slot = 0; slot < 8; ++slot) {
+                        const UINT32 begin = next;
+                        while (next <= last && ((merged.mcodes[next].code >> shift) & 7u) == slot) ++next;
+                        if (begin == next) {
+                            Assert::AreEqual(noChild, node.children[slot], L"An empty octant has a child.");
+                        } else {
+                            self(self, node.children[slot], depth + 1, begin, next - 1);
+                        }
+                    }
+                    Assert::AreEqual(last + 1u, next);
+                };
+
+                checkNode(checkNode, 0, 0, 0, sizes.pnum - 1);
+                Assert::AreEqual(nodes.size(), visitedCount, L"The octree has unreachable nodes.");
+            };
+
+            const size_t particleCount = 2049;
+            auto particles = genParticles(particleCount, glm::vec3(-100.0f), glm::vec3(100.0f),
+                                          0.1f, 10.0f, 10.0f, 731);
+            particles.push_back(particles.front());
+            particles.push_back(particles[particleCount / 2]);
+            particles.push_back(particles[particleCount - 1]);
+            checkTree(particles, particleCount);
+
+            // Compaction can leave a singleton even when the input has several particles.
+            checkTree(std::vector<Particle>(3, particles.front()), 1);
+        }
+
+
 		TEST_METHOD(AABBTest)
 		{
 			const int  pnum = 1e6;
@@ -292,9 +450,9 @@ namespace Tests
 
     void exposeShaderPaths() {
         std::filesystem::path shaderDirectory = originalDirectory;
-        while (!std::filesystem::exists(shaderDirectory / "shaders" / "aabb_1.comp") && shaderDirectory.has_parent_path())
+        while (!std::filesystem::exists(shaderDirectory / computeShaderFiles[0]) && shaderDirectory != shaderDirectory.root_path())
             shaderDirectory = shaderDirectory.parent_path();
-        Assert::IsTrue(std::filesystem::exists(shaderDirectory / "shaders" / "aabb_1.comp"));
+        Assert::IsTrue(std::filesystem::exists(shaderDirectory / computeShaderFiles[0]));
         std::filesystem::current_path(shaderDirectory);
     }
 
