@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <vector>
 #include <bit>
+#include <chrono>
 
 
 
@@ -18,6 +19,31 @@
 #include "Simulation.cpp"
 #include "ParticleRenderer.hpp"
 #include "GenerateParticles.cpp"
+
+class Timer {
+public:
+    Timer() { reset(); }
+
+    void reset() {
+        m_start = std::chrono::steady_clock::now();
+    }
+
+    // Returns elapsed time in seconds as a float
+    float elapsedSeconds() const {
+        auto now = std::chrono::steady_clock::now();
+        return std::chrono::duration<float>(now - m_start).count();
+    }
+
+    // Returns elapsed time in milliseconds
+    long long elapsedMilliseconds() const {
+        auto now = std::chrono::steady_clock::now();
+        return std::chrono::duration_cast<std::chrono::milliseconds>(now - m_start).count();
+    }
+
+private:
+    std::chrono::steady_clock::time_point m_start;
+};
+
 
 namespace {
 
@@ -51,6 +77,10 @@ int main() {
 		float prange = 7e5;
 		float grange = 1e6;
         float gconst = 1e0;
+
+        std::cout << "number of Partilces: " << pnum << "\n";
+
+
         std::vector<Particle> particles = GenerateParticles(42).genGalaxy(gnum, pnum, gmass, grange, prange, gconst);
 
         //std::vector<Particle> particles(static_cast<std::size_t>(5));
@@ -62,9 +92,9 @@ int main() {
 
 		Simulation sim = Simulation(
             static_cast<int>(particles.size()),  //pnum
-			5.0f,                                //theta
+			2.0f,                                //theta
 			gconst,                                //gravityConstant
-			1e-2,                                //softeningSquared
+			1e-1,                                //softeningSquared
 			10);                              //timeStep
         sim.init(particles);
         
@@ -87,7 +117,8 @@ int main() {
 
         ParticleRenderer renderer(window, sim.builder.buffers.bufferSize);
         sim.stepSim();
-
+		Timer  renderTimer;
+		renderTimer.reset();
 #pragma region MAIN_LOOP
         while (!glfwWindowShouldClose(window)) {
             sim.stepSim();
@@ -95,6 +126,9 @@ int main() {
             renderer.draw();
             glfwSwapBuffers(window);
             glfwPollEvents();
+            float fps = 1000.0f / static_cast<float>(renderTimer.elapsedMilliseconds());
+			std::cout << "FPS: " << fps << "\n";
+			renderTimer.reset();
         }
 #pragma endregion
     } catch (const std::exception& exception) {

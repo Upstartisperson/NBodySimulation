@@ -191,7 +191,7 @@ public:
             const glm::vec3 offset = radius * (std::cos(angle) * planeX + std::sin(angle) * planeY + float(1e-1) * nDist(gen) * axis);
 
             const float particleMass = mass * sampleLogNormal();
-            const glm::vec3 velocity = gVel + 0.5f *circularVelocity(offset, direction * axis, gravityMass); //TODO CHANGe
+            const glm::vec3 velocity = gVel + circularVelocity(offset, direction * axis, gravityMass);
             particles.push_back({com + offset, particleMass, velocity, 0.0f, glm::vec3(0.0f), -1.0f});
         }
     }

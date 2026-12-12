@@ -102,7 +102,7 @@ public:
         constexpr double BaseCoolingRate = 2.0;
         constexpr double HotCoolingRate = 10.0;
         constexpr double SolarEmission = 0.25;
-        constexpr double SolarMass = 1;
+        constexpr double SolarMass = 3;
 
 
         mass = std::clamp(mass, MinLutMass, MaxLutMass);
@@ -113,8 +113,8 @@ public:
         const double temperatureRatioFourth = std::pow(quietTemperatureRatio, 4.0)
                                              + HeatLuminosityPerEnergy * energy / relativeArea;
         //const double temperature = SolarTemperature * std::pow(temperatureRatioFourth, 0.8); //0.25
-        const double temperature = 4000 * std::pow(mass / SolarMass, 0.5); //0.25
-        const double luminosity = relativeArea * temperatureRatioFourth * 1e13; // In solar luminosities.
+        const double temperature = 400* std::pow(mass / SolarMass, 0.5); //0.25
+        const double luminosity = relativeArea * temperatureRatioFourth * 5e18; // In solar luminosities.
 
         // Planck's spectrum weighted by the visible matching functions. Divide out T^4 to
         // get visible XYZ per unit bolometric power, then scale by the star's luminosity.

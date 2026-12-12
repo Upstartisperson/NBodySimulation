@@ -35,9 +35,10 @@ void main() {
 	vec2 coord = clamp(vec2(massCoord, energyCoord), 0.0, 1.0);
 	vec2 lutSize = vec2(textureSize(stellarLut, 0));
 	vec2 uv = (coord * (lutSize - 1.0) + 0.5) / lutSize;
-	vertexColor = vec4(textureLod(stellarLut, uv, 0.0).rgb, 1.0) / (depth * depth);
+	float dia = 2.0 * radius * focalLengthPixels / depth;
+	vertexColor = vec4(textureLod(stellarLut, uv, 0.0).rgb, 1.0) / (depth * depth) * ((dia < 0.00001) ? dia * dia * 10000000000.0 : 1.0);
 
 	// TODO: Update to give a boundry this boundy will be used to calculate the subpixel displacements
 	gl_Position = projection * viewPosition;
-	gl_PointSize = clamp(2.0 * radius * focalLengthPixels / depth, 0.0, 100.0);
+	gl_PointSize = clamp(dia, 1.0, 100.0);
 }
