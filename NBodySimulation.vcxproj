@@ -147,6 +147,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="AABBTest.cpp" />
+    <ClCompile Include="GenerateParticles.cpp" />
     <ClCompile Include="gl_core_4_3.c" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="pipeline_tests.cpp" />
@@ -160,6 +161,7 @@
     <ClInclude Include="KarrasReference.h" />
     <ClInclude Include="OctBuilder.c" />
     <ClInclude Include="OctBuilder.h" />
+    <ClInclude Include="ParticleRenderer.hpp" />
     <ClInclude Include="pipeline_tests.h" />
     <ClInclude Include="ShaderMethods.hpp" />
     <ClInclude Include="shaders\Common\SSBOBindings.h" />
@@ -169,7 +171,7 @@
     <None Include="shaders\aabb_1.comp" />
     <None Include="shaders\aabb_2.comp" />
     <None Include="shaders\bb.comp" />
-    <None Include="shaders\bloom.comp" />
+    <None Include="shaders\Rendering\bloom.comp" />
     <None Include="shaders\center_mass.comp" />
     <None Include="shaders\colors.comp" />
     <None Include="shaders\Common\buffers.glsl" />
@@ -183,8 +185,8 @@
     <None Include="shaders\morton.comp" />
     <None Include="shaders\octree.comp" />
     <None Include="shaders\oct_offsets.comp" />
-    <None Include="shaders\points.frag" />
-    <None Include="shaders\points.vert" />
+    <None Include="shaders\Rendering\points.frag" />
+    <None Include="shaders\Rendering\points.vert" />
     <None Include="shaders\RadixSort\RadixDigitPrefix.comp" />
     <None Include="shaders\RadixSort\RadixHistogram.comp" />
     <None Include="shaders\RadixSort\RadixScatter.comp" />
@@ -192,7 +194,8 @@
     <None Include="shaders\radixTree.comp" />
     <None Include="shaders\radix_tree_build.comp" />
     <None Include="shaders\sort.comp" />
-    <None Include="shaders\tone_map.comp" />
+    <None Include="shaders\Rendering\fullscreen.vert" />
+    <None Include="shaders\Rendering\tone_map.frag" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

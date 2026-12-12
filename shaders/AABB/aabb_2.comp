@@ -1,8 +1,9 @@
 #version 460 core
 layout(local_size_x = 256) in;
 uniform uint aabbPartialNum;
+#define USE_BUFFER_SIZE
 #define USE_AABB_PARTIAL
-#define USE_AABB
+//#define USE_AABB
 
 #include "../Common/common.glsl";
 #include "../Common/buffers.glsl";

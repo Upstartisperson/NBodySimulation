@@ -16,19 +16,19 @@ public :
 		"shaders/Simulation/updateAcceleration.comp",
 		"shaders/Simulation/velocityVerlet.comp",
 	};
-	static GLuint simPrograms[ComputeShaderCount];
-	const StorageBuffers buffers;
+	GLuint simPrograms[simShaderCount];
+	const StorageBuffers* buffers;
 	const int pnum;
-	const int theta;
-	const int gravityConstant;
-	const int softeningSquared;
+	const float theta;
+	const float gravityConstant;
+	const float softeningSquared;
 	const float dt;
 
 	Simulation() = delete;
 
-	Simulation(int pnum, int theta, int gravityConstant, int softeningSquared, float dt)
-		: builder(), buffers(builder.buffers), pnum(pnum), theta(theta), gravityConstant(gravityConstant), softeningSquared(softeningSquared), dt(dt) {
-		for (std::size_t i = 0; i < simShaderCount; ++i) {
+	Simulation(int pnum, float theta, float gravityConstant, float softeningSquared, float dt)
+		: builder(), buffers(&builder.buffers), pnum(pnum), theta(theta), gravityConstant(gravityConstant), softeningSquared(softeningSquared), dt(dt) {
+		for (int i = 0; i < simShaderCount; i++) {
 			simPrograms[i] = createProgram(GL_COMPUTE_SHADER, simShaderFiles[i]);
 		}
 		glUseProgram(simPrograms[0]);
@@ -53,7 +53,20 @@ public :
 	void stepSim() {
 		builder.build(); //Build the octree and related structures
 		calculateGravityBarnesHut(); //Calculate the accelerations using Barnes-Hut
-		updateAcceleration(); //Update the acceleration buffer with the calculated accelerations
+		updatePositions();
+		//updateAcceleration(); //Update the acceleration buffer with the calculated accelerations
+	}
+
+	void stepAllpairs() {
+		caclGravityAllPairs(); //Calculate the accelerations using all-pairs
+		updatePositions();
+		//updateAcceleration(); //Update the acceleration buffer with the calculated accelerations
+	}
+
+	void cleanup() {
+		for (GLuint& program : simPrograms)
+			if (program) glDeleteProgram(program);
+		
 	}
 
 
@@ -74,6 +87,9 @@ public :
 		if (pnum == 0) return;
 
 		glUseProgram(simPrograms[1]);
+		glUniform1f(glGetUniformLocation(simPrograms[1], "theta"), theta);
+		glUniform1f(glGetUniformLocation(simPrograms[1], "gravityConstant"), gravityConstant);
+		glUniform1f(glGetUniformLocation(simPrograms[1], "softeningSquared"), softeningSquared);
 		glDispatchCompute((static_cast<GLuint>(pnum) + WORK_GROUP_SIZE - 1u) / WORK_GROUP_SIZE, 1, 1);
 		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
 	}

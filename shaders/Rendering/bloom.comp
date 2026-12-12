@@ -1,3 +1,52 @@
 #version 460 core
-layout(local_size_x = 256) in;
-void main() { }
+
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0) uniform sampler2D sourceColor;
+layout(rgba32f, binding = 0) writeonly uniform image2D bloomOutput;
+uniform ivec2 blurDirection;
+uniform float exposure;
+uniform float bloomThreshold;
+uniform int downsampleFactor;
+
+const float maxBloomBrightness = 16.0;
+const vec3 luminanceWeights = vec3(0.2126, 0.7152, 0.0722);
+const float gaussianWeights[5] = float[](0.227027, 0.194595, 0.121622, 0.054054, 0.016216);
+
+vec3 extractHighlights(ivec2 pixel, ivec2 sourceSize) {
+    vec3 color = max(texelFetch(sourceColor, min(pixel, sourceSize - 1), 0).rgb * exposure, 0.0);
+    float brightness = dot(color, luminanceWeights);
+    float knee = 0.5 * bloomThreshold;
+    float soft = clamp(brightness - bloomThreshold + knee, 0.0, 2.0 * knee);
+    soft = soft * soft / (4.0 * knee);
+    // Limit the halo from extreme emitters while keeping their full intensity in the scene.
+    float contribution = min(max(brightness - bloomThreshold, soft), maxBloomBrightness);
+    return color * (contribution / max(brightness, 0.00001));
+}
+
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(pixel, imageSize(bloomOutput)))) return;
+
+    ivec2 sourceSize = textureSize(sourceColor, 0);
+    vec3 color = vec3(0.0);
+    if (blurDirection == ivec2(0)) {
+        // Extract before averaging so even a single bright pixel can contribute.
+        ivec2 origin = pixel * downsampleFactor;
+        for (int y = 0; y < downsampleFactor; ++y) {
+            for (int x = 0; x < downsampleFactor; ++x) {
+                color += extractHighlights(origin + ivec2(x, y), sourceSize);
+            }
+        }
+        color /= float(downsampleFactor * downsampleFactor);
+    } else {
+        color = texelFetch(sourceColor, pixel, 0).rgb * gaussianWeights[0];
+        for (int tap = 1; tap < gaussianWeights.length(); ++tap) {
+            ivec2 offset = tap * blurDirection;
+            ivec2 lower = clamp(pixel - offset, ivec2(0), sourceSize - 1);
+            ivec2 upper = clamp(pixel + offset, ivec2(0), sourceSize - 1);
+            color += (texelFetch(sourceColor, lower, 0).rgb
+                    + texelFetch(sourceColor, upper, 0).rgb) * gaussianWeights[tap];
+        }
+    }
+    imageStore(bloomOutput, pixel, vec4(color, 1.0));
+}

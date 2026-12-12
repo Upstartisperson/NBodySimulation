@@ -78,7 +78,7 @@ namespace Tests
             const GLuint nodeCount = static_cast<GLuint>(expectedNodes.size());
 
             glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
-            BufferSize sizes{};
+            SimInfo sizes{};
             glBindBuffer(GL_SHADER_STORAGE_BUFFER, builder.buffers.bufferSize);
             glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof(sizes), &sizes);
             Assert::AreEqual(static_cast<GLuint>(merged.mcodes.size()), sizes.pnum);
@@ -211,7 +211,7 @@ namespace Tests
                 const GLuint octreeBuffer = builder.build(6);
 
                 glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
-                BufferSize sizes{};
+                SimInfo sizes{};
                 glBindBuffer(GL_SHADER_STORAGE_BUFFER, builder.buffers.bufferSize);
                 glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof(sizes), &sizes);
                 Assert::AreEqual(static_cast<GLuint>(expectedLeafCount), sizes.pnum);
@@ -311,19 +311,19 @@ namespace Tests
 
             OctBuilder builder;
             builder.init(particles);
-            const GLuint aabbBuffer = builder.build(0);
+            const GLuint sizeBuffer = builder.build(0);
 
-            std::array<glm::vec4, 2> gpuBounds{};
+			SimInfo sizes{};
             glFinish();
-            glBindBuffer(GL_SHADER_STORAGE_BUFFER, aabbBuffer);
-            glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof(gpuBounds), gpuBounds.data());
+            glBindBuffer(GL_SHADER_STORAGE_BUFFER, sizeBuffer);
+            glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof(SimInfo), &sizes);
 
-            Assert::AreEqual(expectedMin.x, gpuBounds[0].x, 0.00001f);
-            Assert::AreEqual(expectedMin.y, gpuBounds[0].y, 0.00001f);
-            Assert::AreEqual(expectedMin.z, gpuBounds[0].z, 0.00001f);
-            Assert::AreEqual(expectedMax.x, gpuBounds[1].x, 0.00001f);
-            Assert::AreEqual(expectedMax.y, gpuBounds[1].y, 0.00001f);
-            Assert::AreEqual(expectedMax.z, gpuBounds[1].z, 0.00001f);
+            Assert::AreEqual(expectedMin.x, sizes.bounds[0].x, 0.00001f);
+            Assert::AreEqual(expectedMin.y, sizes.bounds[0].y, 0.00001f);
+            Assert::AreEqual(expectedMin.z, sizes.bounds[0].z, 0.00001f);
+            Assert::AreEqual(expectedMax.x, sizes.bounds[1].x, 0.00001f);
+            Assert::AreEqual(expectedMax.y, sizes.bounds[1].y, 0.00001f);
+            Assert::AreEqual(expectedMax.z, sizes.bounds[1].z, 0.00001f);
             
             close();
 		}

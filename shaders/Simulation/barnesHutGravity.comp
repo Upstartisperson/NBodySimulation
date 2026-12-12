@@ -4,7 +4,7 @@ layout(local_size_x = 256) in;
 #define USE_BUFFER_SIZE
 #define USE_PARTICLE_INPUT
 #define USE_MORTON_INPUT
-#define USE_AABB
+//#define USE_AABB
 #define USE_OCTNODE
 #define USE_OCT_CHILDREN
 #define USE_ACCELERATION

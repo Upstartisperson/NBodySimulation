@@ -4,6 +4,7 @@ layout(local_size_x = 256) in;
 #define USE_BUFFER_SIZE
 #define USE_PARTICLE_INPUT
 #define USE_ACCELERATION
+#define USE_OCTNODE
 
 #include "../Common/common.glsl"
 #include "../Common/buffers.glsl"
@@ -18,8 +19,9 @@ void main() {
     vec3 acc = accBuff[gid].xyz;
 
     body.mPos.xyz += body.eVel.xyz * dt + 0.5 * body.acc.xyz * dt * dt;
-    body.eVel += 0.5 * (acc + body.acc.xyz) * dt;
+    body.eVel.xyz += 0.5 * (acc + body.acc.xyz) * dt;
     body.acc.xyz = acc;
+    body.mPos.xyz -= onodes[0].com.xyz;
 
     pbuffI[gid] = body;
 }

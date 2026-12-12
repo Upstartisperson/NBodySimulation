@@ -4,6 +4,7 @@
 
 #include "utils.h"
 
+//#include "generateParticles.cpp"
 #include "ShaderMethods.hpp"
 #include "shaders/Common/SSBOBindings.h"
 
@@ -42,25 +43,25 @@ public:
 		scanVec4 = { computePrograms[10], computePrograms[11], computePrograms[12]};
 	}
 
-	StorageBuffers init(const std::vector<Particle>& particles) {
+	StorageBuffers* init(const std::vector<Particle>& particles) {
 		
 		pnum = static_cast<int>(particles.size());
-		BufferSize bsize = { static_cast<GLuint>(pnum), 0u };
+		SimInfo sinfo = { { glm::vec4(0.0), glm::vec4(0.0) }, static_cast<GLuint>(pnum), 0u };
 		GLuint aabbWGnum = (static_cast<GLuint>(pnum) + WORK_GROUP_SIZE - 1) / WORK_GROUP_SIZE;
 		
 		aabbPartialNum = (pnum + WORK_GROUP_SIZE - 1) / WORK_GROUP_SIZE; //chaeck if need both
-		
+		octnodeCapacity = pnum > 0 ? 2u * static_cast<GLuint>(pnum) - 1u : 1u;
+		const GLuint childCapacity = octnodeCapacity > 1u ? octnodeCapacity - 1u : 1u;
+
 		// Main Buffers
-		createBuffer(buffers.bufferSize, sizeof(GLuint) * 2, &bsize);
+		createBuffer(buffers.bufferSize, sizeof(SimInfo), &sinfo);
 		createBuffer(buffers.particleBuffers[0], sizeof(Particle) * pnum, particles.data());
 		createBuffer(buffers.particleBuffers[1], sizeof(Particle) * pnum);
-		createBuffer(buffers.aabbBuffer, sizeof(GLuint) * 8);
 		createBuffer(buffers.mortonBuffer[0], sizeof(Mcode) * pnum);
 		createBuffer(buffers.mortonBuffer[1], sizeof(Mcode) * pnum);
 		createBuffer(buffers.inodeBuffer, sizeof(Inode) * (pnum > 1 ? pnum - 1 : 0));
-		octnodeCapacity = pnum > 0 ? 2u * static_cast<GLuint>(pnum) - 1u : 1u;
+		
 		createBuffer(buffers.octnodeBuffer, sizeof(Octnode) * octnodeCapacity);
-		const GLuint childCapacity = octnodeCapacity > 1u ? octnodeCapacity - 1u : 1u;
 		createBuffer(buffers.octChildBuffer, sizeof(GLuint) * childCapacity);
 		createBuffer(buffers.octChildOffsetBuffer, sizeof(GLuint) * octnodeCapacity);
 		createBuffer(buffers.scanDataBuffer, sizeof(glm::vec4) * (pnum + 1));
@@ -82,7 +83,7 @@ public:
 		
 		bindMainBuffers(buffers, pInput, mInput);
 
-		return buffers;
+		return &buffers;
 
 		// TODO: Calculate acc on each particle and store in particle.acc, use basic [slow] compute shader that runs once to initilize acc
 		// Use that acc for velocity-verlet integration
@@ -92,10 +93,9 @@ public:
 	// Step 7 returns the moments prefix buffer, and step 8 returns the acceleration buffer.
 	GLuint build(int step = -1) {
 
-
 		buildAABB();	//Tested and working
 		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
-		if (step == 0) return buffers.aabbBuffer;
+		if (step == 0) return buffers.bufferSize;
 
 		buildMorton(); 
 		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
@@ -130,17 +130,17 @@ public:
 	}
 	// Computes acceleration from the current tree and its completed moments.
 	GLuint calculateGravity(float theta = 0.5f, float gravityConstant = 1.0f, float softeningSquared = 0.0001f) {
-		if (pnum == 0) return buffers.accelerationBuffer;
+		if (pnum == 0) return buffers.scanDataBuffer;
 
 		const GLuint program = computePrograms[21];
-		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_ACCELERATION, buffers.accelerationBuffer);
+		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, SSBO_ACCELERATION, buffers.scanDataBuffer);
 		glUseProgram(program);
 		glUniform1f(glGetUniformLocation(program, "theta"), theta);
 		glUniform1f(glGetUniformLocation(program, "gravityConstant"), gravityConstant);
 		glUniform1f(glGetUniformLocation(program, "softeningSquared"), softeningSquared);
 		glDispatchCompute((static_cast<GLuint>(pnum) + WORK_GROUP_SIZE - 1u) / WORK_GROUP_SIZE, 1, 1);
 		glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
-		return buffers.accelerationBuffer;
+		return buffers.scanDataBuffer;
 	}
 
 private:

@@ -9,8 +9,11 @@ layout (local_size_x = 256) in;
 #include "../Common/buffers.glsl"
 #include "gravity.glsl"
 
+// A host can split large frames into batches of target particles.
+uniform uint targetOffset = 0u;
+
 void main() {
-    uint gid = gl_GlobalInvocationID.x;
+    uint gid = targetOffset + gl_GlobalInvocationID.x;
     if (gid >= pnum) return;
 
     vec3 targetPosition = pbuffI[gid].mPos.xyz;

@@ -27,7 +27,7 @@
 
 #ifdef USE_BUFFER_SIZE
 layout(std430, binding = SSBO_BUFFER_SIZE)
-buffer BufferSizeBuffer { uint pnum; uint onum; };
+buffer BufferSizeBuffer { vec4 bounds[2]; uint pnum; uint onum; };
 #endif
 
 

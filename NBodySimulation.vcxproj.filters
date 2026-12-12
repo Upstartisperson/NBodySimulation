@@ -45,6 +45,9 @@
     <ClCompile Include="Simulation.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="GenerateParticles.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="gl_core_4_3.h">
@@ -71,6 +74,9 @@
     <ClInclude Include="OctBuilder.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="ParticleRenderer.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <None Include="shaders\aabb_1.comp">
@@ -79,7 +85,7 @@
     <None Include="shaders\bb.comp">
       <Filter>Source Files\shaders</Filter>
     </None>
-    <None Include="shaders\bloom.comp">
+    <None Include="shaders\Rendering\bloom.comp">
       <Filter>Source Files\shaders</Filter>
     </None>
     <None Include="shaders\center_mass.comp">
@@ -115,10 +121,10 @@
     <None Include="shaders\octree.comp">
       <Filter>Source Files\shaders</Filter>
     </None>
-    <None Include="shaders\points.frag">
+    <None Include="shaders\Rendering\points.frag">
       <Filter>Source Files\shaders</Filter>
     </None>
-    <None Include="shaders\points.vert">
+    <None Include="shaders\Rendering\points.vert">
       <Filter>Source Files\shaders</Filter>
     </None>
     <None Include="shaders\radix_tree_build.comp">
@@ -130,7 +136,10 @@
     <None Include="shaders\sort.comp">
       <Filter>Source Files\shaders</Filter>
     </None>
-    <None Include="shaders\tone_map.comp">
+    <None Include="shaders\Rendering\fullscreen.vert">
+      <Filter>Source Files\shaders</Filter>
+    </None>
+    <None Include="shaders\Rendering\tone_map.frag">
       <Filter>Source Files\shaders</Filter>
     </None>
     <None Include="shaders\aabb_2.comp">

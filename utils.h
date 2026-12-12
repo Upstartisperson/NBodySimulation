@@ -13,7 +13,8 @@
 #define SCAN_BLOCK_SIZE 1024u
 #define SCAN_MAX_BLOCKS 4096u
 
-struct BufferSize {
+struct SimInfo {
+	glm::vec4 bounds[2];
 	GLuint pnum;
 	GLuint octnum;
 };
@@ -64,7 +65,17 @@ extern UINT32 rootOffset;	// Length of edge connecting root Inode Lchild edge to
 //Need buffers for m*x_i, m*y_i, m*z_i, m,  δe (⌊δ_LeftChild / 3⌋ − ⌊δ / 3⌋ + ⌊δ_RightChild / 3⌋ − ⌊δ / 3⌋) to compute parallel prefix sum
 //Octnode::UINT32 cMask;		// 4 bytes for child mask (8bits used),  // prolly slower but should test
 
+struct DispatchIndirectCommand {
+	GLuint num_groups_x;
+	GLuint num_groups_y;
+	GLuint num_groups_z;
+};
+
+
 struct StorageBuffers {
+
+	//std::array<GLuint, 16> array = {};	// Particle buffers for input and output
+
 	GLuint bufferSize = 0;	// Buffer to store the number of active particles in the simulation, useful length of pbuffO (after assined)
 	GLuint particleBuffers[2] = {};
 	GLuint aabbBuffer = 0;
@@ -87,11 +98,34 @@ struct StorageBuffers {
 	GLuint radixTotals = 0;
 	GLuint radixBases = 0;
 
-	//
-	GLuint accelerationBuffer = 0;
-	//GLuint colorBuffer = 0;
-	//
-	//GLuint lCountsBuffer = 0;
+
+	StorageBuffers() = default;
+	StorageBuffers(const StorageBuffers&) = delete;
+	StorageBuffers& operator=(const StorageBuffers&) = delete;
+
+	//GLuint accelerationBuffer = 0;
+
+	~StorageBuffers() {
+		glDeleteBuffers(1, &bufferSize);
+		glDeleteBuffers(2, particleBuffers);
+		glDeleteBuffers(1, &aabbBuffer);
+		glDeleteBuffers(2, mortonBuffer);
+		glDeleteBuffers(1, &inodeBuffer);
+		glDeleteBuffers(1, &octnodeBuffer);
+		glDeleteBuffers(1, &octChildBuffer);
+		glDeleteBuffers(1, &octChildOffsetBuffer);
+		glDeleteBuffers(1, &scanDataBuffer);
+		glDeleteBuffers(1, &momentBuffer);
+		glDeleteBuffers(1, &scanScratchBuffer);
+		glDeleteBuffers(1, &aabbPartial);
+		glDeleteBuffers(1, &radixHist);
+		glDeleteBuffers(1, &radixTileOffsets);
+		glDeleteBuffers(1, &radixTotals);
+		glDeleteBuffers(1, &radixBases);
+		//glDeleteBuffers(1, &accelerationBuffer);
+	}
+	
+
 };
 
 //std::string loadShaderSource(const std::string& filePath);
