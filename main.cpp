@@ -71,7 +71,7 @@ int main() {
         glfwSwapInterval(1);
         glfwSetKeyCallback(window, keyCallback);
 #pragma endregion
-        int pnum = 1e5; // 5e5
+        int pnum = 5e5; // 5e5
 		int gnum = 15; //15
         int gmass = 1e8;
 		float prange = 7e5;
@@ -81,7 +81,8 @@ int main() {
         std::cout << "number of Partilces: " << pnum << "\n";
 
 
-        std::vector<Particle> particles = GenerateParticles(42).genGalaxy(gnum, pnum, gmass, grange, prange, gconst);
+        //std::vector<Particle> particles = GenerateParticles(42).genGalaxy(gnum, pnum, gmass, grange, prange, gconst);
+        std::vector<Particle> particles = GenerateParticles(42).genGalaxyCluster(gnum, pnum, gmass, grange, prange, gconst);
 
         //std::vector<Particle> particles(static_cast<std::size_t>(5));
         //particles[0] = {{-0.8f, -0.5f, 0.0f}, 100.0f, {}, 0.0f, {}, 0.0f};

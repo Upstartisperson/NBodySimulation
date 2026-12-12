@@ -132,6 +132,61 @@ public:
         return std::clamp(nDist(gen), -1.0f, 1.0f);
     }
 
+    std::vector<Particle> genGalaxyCluster(int gnum, int pnum, float mass, float grange, float prange, float gravConstant) {
+        if (gnum == 0 && pnum == 0) return {};
+        if (gnum <= 0 || pnum < gnum) {
+            throw std::invalid_argument("Galaxy count must be positive and at most the total particle count.");
+        }
+        validateParameters(mass, grange, gravConstant);
+
+		grange;
+
+        std::vector<Particle> particles;
+        particles.reserve(pnum);
+        
+        const int totalChildren = pnum - gnum;
+        const int bhChildren = 1.5f * totalChildren / gnum;
+        const int childrenPerGalaxy = (totalChildren - bhChildren) / gnum;
+        const int extraChildren = (totalChildren - bhChildren) % gnum;
+        const float direction = dirDist(gen) ? 1.0f : -1.0f;
+        const glm::vec3 axis(0.0f, 0.0f, direction);
+        const float bhmass = mass * 1e2;
+        const double gravityMass = static_cast<double>(gravConstant) * bhmass + static_cast<double>(gravConstant) * mass * (gnum - 2);
+
+        particles.push_back({ glm::vec3(0.0f), bhmass, glm::vec3(0.0f), 0.0f, glm::vec3(0.0f), -1.0f});
+
+        const glm::vec3 reference = std::abs(axis.z) < 0.9f
+            ? glm::vec3(0.0f, 0.0f, 1.0f)
+            : glm::vec3(0.0f, 1.0f, 0.0f);
+        const glm::vec3 planeX = glm::normalize(glm::cross(reference, axis));
+        const glm::vec3 planeY = glm::cross(axis, planeX);
+
+        if (childrenPerGalaxy > 0) {
+            genCluster(bhChildren, bhmass * 1e-7, bhmass, prange * 2,
+                glm::vec3(0,0,1), glm::vec3(0.0f), glm::vec3(0.0f), particles, gravConstant);
+        }
+
+        for (int i = 1; i < gnum; ++i) {
+            const float radiusFraction = std::clamp((sampleNormal() + 1.1f) * 0.5f, 0.0f, 1.0f);
+            const float radius = radiusFraction * grange +  2* prange;
+            const float angle = std::numbers::pi_v<float> *uDist(gen);
+            const glm::vec3 offset = radius * (std::cos(angle) * planeX + std::sin(angle) * planeY + float(0.5f) * nDist(gen) * axis);
+
+            const float particleMass = mass * sampleLogNormal();
+            const glm::vec3 velocity =  circularVelocity(offset, direction * axis, gravityMass);
+            particles.push_back({ offset, particleMass, velocity, 0.0f, glm::vec3(0.0f), -1.0f });
+
+            const int childCount = childrenPerGalaxy + (i < extraChildren ? 1 : 0);
+            if (childCount > 0) {
+                glm::vec3 normal = glm::vec3(0, 0, 10) + randomVector();
+                genCluster(childCount, particleMass * 1e-7, particleMass, grange,
+                    normal, offset, velocity, particles, gravConstant);
+            }
+        }
+
+        return particles;
+    }
+
     std::vector<Particle> genGalaxy(int gnum, int pnum, float mass, float grange, float prange, float gravConstant) {
         if (gnum == 0 && pnum == 0) return {};
         if (gnum <= 0 || pnum < gnum) {
