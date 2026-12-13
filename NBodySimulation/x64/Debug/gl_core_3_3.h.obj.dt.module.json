@@ -1,0 +1,14 @@
+{
+    "version": 1,
+    "revision": 0,
+    "rules": [
+        {
+            "primary-output": "NBodySimulation\\x64\\Debug\\gl_core_3_3.obj",
+            "outputs": [
+                "NBodySimulation\\x64\\Debug\\gl_core_3_3.h.obj.dt.module.json",
+                "NBodySimulation\\x64\\Debug\\gl_core_3_3.h.obj.dt.d.json"
+            ],
+            "requires": []
+        }
+    ]
+}

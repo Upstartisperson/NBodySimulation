@@ -1,0 +1,14 @@
+{
+    "version": 1,
+    "revision": 0,
+    "rules": [
+        {
+            "primary-output": "NBodySimulation\\x64\\Debug\\main.obj",
+            "outputs": [
+                "NBodySimulation\\x64\\Debug\\main.cpp.obj.dt.module.json",
+                "NBodySimulation\\x64\\Debug\\main.cpp.obj.dt.d.json"
+            ],
+            "requires": []
+        }
+    ]
+}

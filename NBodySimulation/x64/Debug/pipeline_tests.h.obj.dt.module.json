@@ -1,0 +1,14 @@
+{
+    "version": 1,
+    "revision": 0,
+    "rules": [
+        {
+            "primary-output": "NBodySimulation\\x64\\Debug\\pipeline_tests.obj",
+            "outputs": [
+                "NBodySimulation\\x64\\Debug\\pipeline_tests.h.obj.dt.module.json",
+                "NBodySimulation\\x64\\Debug\\pipeline_tests.h.obj.dt.d.json"
+            ],
+            "requires": []
+        }
+    ]
+}

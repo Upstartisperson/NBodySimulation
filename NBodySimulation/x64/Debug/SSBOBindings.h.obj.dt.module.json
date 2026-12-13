@@ -1,0 +1,14 @@
+{
+    "version": 1,
+    "revision": 0,
+    "rules": [
+        {
+            "primary-output": "NBodySimulation\\x64\\Debug\\SSBOBindings.obj",
+            "outputs": [
+                "NBodySimulation\\x64\\Debug\\SSBOBindings.h.obj.dt.module.json",
+                "NBodySimulation\\x64\\Debug\\SSBOBindings.h.obj.dt.d.json"
+            ],
+            "requires": []
+        }
+    ]
+}

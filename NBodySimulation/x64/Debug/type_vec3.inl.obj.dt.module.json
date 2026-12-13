@@ -1,0 +1,14 @@
+{
+    "version": 1,
+    "revision": 0,
+    "rules": [
+        {
+            "primary-output": "NBodySimulation\\x64\\Debug\\type_vec3.obj",
+            "outputs": [
+                "NBodySimulation\\x64\\Debug\\type_vec3.inl.obj.dt.module.json",
+                "NBodySimulation\\x64\\Debug\\type_vec3.inl.obj.dt.d.json"
+            ],
+            "requires": []
+        }
+    ]
+}
