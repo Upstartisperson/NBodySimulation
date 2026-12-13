@@ -71,7 +71,7 @@ int main() {
         glfwSwapInterval(1);
         glfwSetKeyCallback(window, keyCallback);
 #pragma endregion
-        int pnum = 1.2e6; // 5e5
+        int pnum = 5e5; // 5e5
 		int gnum = 5; //15
         int gmass = 1e8;
 		float prange = 7e5;
