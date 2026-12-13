@@ -71,8 +71,8 @@ int main() {
         glfwSwapInterval(1);
         glfwSetKeyCallback(window, keyCallback);
 #pragma endregion
-        int pnum = 5e5; // 5e5
-		int gnum = 15; //15
+        int pnum = 1.2e6; // 5e5
+		int gnum = 5; //15
         int gmass = 1e8;
 		float prange = 7e5;
 		float grange = 1e6;
@@ -93,9 +93,9 @@ int main() {
 
 		Simulation sim = Simulation(
             static_cast<int>(particles.size()),  //pnum
-			2.0f,                                //theta
+			3.0f,                                //theta
 			gconst,                                //gravityConstant
-			1e-1,                                //softeningSquared
+			1e0,                                //softeningSquared
 			10);                              //timeStep
         sim.init(particles);
         

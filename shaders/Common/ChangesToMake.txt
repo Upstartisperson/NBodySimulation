@@ -1,0 +1,15 @@
+Drop to morton code of 32 bit size [reduce sorting time / morton generation time, reduces octtree depth]
+Run particle radius pass before Barnes Hut
+    Use particle radius check to determine if current particle is inside of the target particle
+    use particle.oId to mark the current particle as wanting to merge with target particle
+    In morton code generation every particle will check if it wanted to merge last frame then walk up the merge 
+        chain to find the largest particle. The particle will then set its morton code equal to the root particles
+        morton code
+    Now when sorting and compacting occur the new particle cluster will merge
+Barnes hut will now report (a / mu) instead of a; (just dont multiply by mu)
+Inside of AABB I will define a max bounds, particles outside those bounds will be given negative mass
+    Negative mass particles will generate a morton code that will be stripped inside of parallel compaction
+
+Change rendering system
+    Average star mass = 1;
+    now star supermassive black hole reltions can be eaisly defined

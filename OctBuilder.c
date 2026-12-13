@@ -65,7 +65,7 @@ public:
 		createBuffer(buffers.octChildBuffer, sizeof(GLuint) * childCapacity);
 		createBuffer(buffers.octChildOffsetBuffer, sizeof(GLuint) * octnodeCapacity);
 		createBuffer(buffers.scanDataBuffer, sizeof(glm::vec4) * (pnum + 1));
-		createBuffer(buffers.momentBuffer, sizeof(glm::vec4) * (pnum + 1));
+		//createBuffer(buffers.momentBuffer, sizeof(glm::vec4) * (pnum + 1));
 		
 		
 		//createBuffer(buffers.accelerationBuffer, sizeof(glm::vec4) * std::max(1, pnum)); // 

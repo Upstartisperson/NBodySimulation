@@ -116,13 +116,14 @@ public:
     const std::uint32_t seed;
     std::mt19937 gen;
     std::uniform_int_distribution<int> dirDist;
+    std::uniform_int_distribution<int> armDist;
     std::uniform_real_distribution<float> uDist;
     std::normal_distribution<float> nDist;
     std::lognormal_distribution<float> lnDist;
 
     explicit GenerateParticles(std::uint32_t randomSeed)
         : seed(randomSeed), gen(randomSeed), dirDist(0, 1), uDist(-1.0f, 1.0f),
-          nDist(0.0f, 0.33f), lnDist(LogMassMean, LogMassStdDev) {}
+          nDist(0.0f, 0.33f), lnDist(LogMassMean, LogMassStdDev), armDist(1, 10) {}
 
     float sampleLogNormal() {
         return std::clamp(lnDist(gen), 0.1f, 100.0f);
@@ -170,7 +171,7 @@ public:
             const float radiusFraction = std::clamp((sampleNormal() + 1.1f) * 0.5f, 0.0f, 1.0f);
             const float radius = radiusFraction * grange +  2* prange;
             const float angle = std::numbers::pi_v<float> *uDist(gen);
-            const glm::vec3 offset = radius * (std::cos(angle) * planeX + std::sin(angle) * planeY + float(0.5f) * nDist(gen) * axis);
+            const glm::vec3 offset = radius * (std::cos(angle) * planeX + std::sin(angle) * planeY + float(0.8f) * nDist(gen) * axis);
 
             const float particleMass = mass * sampleLogNormal();
             const glm::vec3 velocity =  circularVelocity(offset, direction * axis, gravityMass);
@@ -242,7 +243,7 @@ public:
             //const float direction = dirDist(gen) ? 1.0f : -1.0f;
             const float radiusFraction = std::clamp((sampleNormal() + 1.1f) * 0.5f, 0.0f, 1.0f);
             const float radius = radiusFraction * range;
-            const float angle = std::numbers::pi_v<float> * uDist(gen);
+            const float angle = std::numbers::pi_v<float> *uDist(gen);// / (10) + 3.14159 / 5 * armDist(gen); //added armDist
             const glm::vec3 offset = radius * (std::cos(angle) * planeX + std::sin(angle) * planeY + float(1e-1) * nDist(gen) * axis);
 
             const float particleMass = mass * sampleLogNormal();
@@ -281,6 +282,6 @@ private:
 
         const double speed = std::sqrt(gravityMass / glm::length(displacement));
         const double speedVariation = 1.0 + 0.1 * sampleNormal();
-        return glm::vec3(tangent * (speed * speedVariation / tangentLength));
+        return glm::vec3(tangent * (speed * speedVariation / tangentLength)) + 0.1f * ((float)speed * randomVector());
     }
 };

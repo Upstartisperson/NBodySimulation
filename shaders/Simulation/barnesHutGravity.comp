@@ -69,7 +69,7 @@ void main() {
 
 vec3 leafAcceleration(uvec2 range, uint targetIndex, vec3 targetPosition) {
     vec3 acceleration = vec3(0.0);
-    for (uint i = range.x; i <= range.y; ++i) {
+    for (uint i = range.x; i <= range.y; ++i) { //this might mean that codex caps the octree depth 
         if (i == targetIndex) continue;
         vec4 source = pbuffI[mcodes[i].pId].mPos;
         acceleration += softenedAcceleration(source.xyz - targetPosition, source.w);

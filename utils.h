@@ -85,7 +85,7 @@ struct StorageBuffers {
 	GLuint octChildBuffer = 0;
 	GLuint octChildOffsetBuffer = 0;
 	GLuint scanDataBuffer = 0;
-	GLuint momentBuffer = 0;
+	GLuint& momentBuffer = scanDataBuffer;
 
 	GLuint scanScratchBuffer = 0;	// Scratch buffer for scan, used to store intermediate results during scan operation	
 
@@ -115,7 +115,7 @@ struct StorageBuffers {
 		glDeleteBuffers(1, &octChildBuffer);
 		glDeleteBuffers(1, &octChildOffsetBuffer);
 		glDeleteBuffers(1, &scanDataBuffer);
-		glDeleteBuffers(1, &momentBuffer);
+		//glDeleteBuffers(1, &momentBuffer);
 		glDeleteBuffers(1, &scanScratchBuffer);
 		glDeleteBuffers(1, &aabbPartial);
 		glDeleteBuffers(1, &radixHist);
